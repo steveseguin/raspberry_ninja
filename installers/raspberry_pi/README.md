@@ -3,17 +3,9 @@
 
 ## Installation on a Raspberry Pi
 
-For a current Raspberry Pi OS Lite installation, start with the repository's [quick start](../../QUICK_START.md). Pi Zero 2 W users should use the [tested low-memory unattended guide](../../docs/pi-zero-2-w-unattended-webrtc.md). The pre-built image below is a dated compatibility image; prefer a fresh official image unless that older stack is specifically required.
+For a fresh Raspberry Pi OS Lite installation, use the [runtime-only quick start](../../QUICK_START.md#1-install). Pi Zero 2 W users should start with the [tested low-memory unattended guide](../../docs/pi-zero-2-w-unattended-webrtc.md).
 
-It is recommended to use the provided Raspberry Pi image, as the install process is otherwise quite challenging.  If using an image, you will want to update the code afterwards to ensure you're running the newest version. You can also try a simple install script or a complex build script, depending on whether you want old or new functionality available.
-
-### Simple install script:
-
-The simple installer will work on existing RPI OS systems, without needing to compile anything, however this will result in older versions of Gstreamer being installed without all the plugins, bug-fixes, and codecs being available. That said, I'd probably recommend this to most users over the pre-built image these days, and especially over the full-build-from-scratch script.
-
-Gstreamer v1.18 is likely to be what Raspberry Pi OS will come with when using the simple installer, which is OK, but does miss out on some advanced features found in Gstreamer 1.22. I'd avoid older versions of Gstreamer if at all posssible though, found on legacy versions of Raspberry Pi OS / Raspbian. 
-
-The older simple-install notes [can be found here.](simpleinstall.md)
+The pre-built image below is a dated compatibility image. Use a fresh official Raspberry Pi OS image unless you specifically need that older stack. The [older Bullseye 32-bit install notes](simpleinstall.md) are still available for reference.
 
 ### Installing from the provided image
 
@@ -79,23 +71,20 @@ The simple installer script, that uses package manager builds of required libs, 
 
 ## Running the Raspberry Ninja code for the first time
 
-Once connected to you Pi, you can pull the most recent Raspberry Ninja code files from this Github repo to the disk using:
-```
-cd ~
-sudo rm raspberry_ninja -r
-git clone https://github.com/steveseguin/raspberry_ninja.git
-```
-In the above code, we're just deleting the old copy of Raspberry Ninja and re-downloading it from scratch, just to be safe.
+If you booted the pre-built image above, update the existing checkout in place. Update the whole repository, not just `publish.py`, so its companion modules stay in sync.
 
-I don't have time to update images all the time, perhaps just a couple times a year, so it's very important you update the publish.py to the newest version. Especially if having issues. There are new updates about every month or so that improve the user experience and fixes bugs.
-
-After cloning the code repository, if you have any problems or wish to update to the newest code in the future, you can just run `git pull` from your raspberry_ninja folder. This should download the most recent code without needing to delete everything. You will need to clear or stash any changes before pulling though; `git reset --hard` will undo past changes. `git stash` is a method to store past changes; see Google on more info there though.
-
-Finally, you can now try running the publishing script using:
+```bash
+cd ~/raspberry_ninja && git pull --ff-only
 ```
-cd raspberry_ninja
-python3 publish.py --test
+
+If the pull stops, run `git status` and follow the [main update guide](../../README.md#updating). Back up local settings and recordings before resolving changes. Don't delete or reset the checkout to get past a failed update. If the image does not contain a Git checkout there, preserve the existing files and install on a fresh Raspberry Pi OS image using the [quick start](../../QUICK_START.md).
+
+After the update, restart any running publisher or receiver. To try a test-pattern stream from the checkout:
+
+```bash
+cd ~/raspberry_ninja && python3 publish.py --test
 ```
+
 This runs the script in a test mode that ensures the very basics are working and setup.  You should see a test pattern if you open the view link that is shown on screen. 
 
 Once that works, next you might try something like the following to see if any connected camera works
