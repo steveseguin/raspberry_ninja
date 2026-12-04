@@ -922,6 +922,8 @@ There's support for OpenCV/shared-memory frames (`--framebuffer STREAMIDHERE`) a
 
 This should allow you to use Tensorflow, OpenCV, or whatever Python script to access the webRTC video stream as raw frames. You can also use it to turn a webRTC stream into a motion-JPEG stream, useful if needing to publish to a device that doesn't support webRTC. ie: Octoprint 3d printer server supports a MJPEG video preview link, but not a webRTC link.
 
+`--fdsink STREAMIDHERE` writes raw bytes, not a muxed audio/video stream. The video is RGB (`rgb24` in FFmpeg), not BGR; a raw video reader must know the frame dimensions. With audio enabled, 48 kHz signed 16-bit PCM can share the same pipe, so use `--noaudio` if you only need video. The current implementation also writes status messages to stdout. `--noaudio` does not remove those messages, so do not rely on stdout as a clean raw-video input. For programmatic video frames, use the `--framebuffer` shared-memory path described above.
+
 ### V4L2 Sink (UVC gadget/virtual camera)
 
 Use V4L2 sink output to present a remote VDO.Ninja stream as a local webcam device (for example, with a Raspberry Pi USB UVC gadget). This outputs fixed-size, fixed-rate YUY2 frames to a chosen `/dev/video*` node.
