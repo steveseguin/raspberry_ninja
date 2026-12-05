@@ -611,15 +611,15 @@ older FFmpeg and FFmpeg 7, whose timestamp filter clears frame-rate metadata.
 
 ### RTMP output
 
-RTMP support overrides WebRTC support at the moment, and the features that are support are pretty limited.
+`--rtmp` sends a local input to an RTMP service such as YouTube instead of publishing it to VDO.Ninja over WebRTC. It does not receive or relay a remote VDO.Ninja stream (see [#46](https://github.com/steveseguin/raspberry_ninja/issues/46)).
 
-```python3 publish.py --rtmp rtmp://a.rtmp.youtube.com/live2/z4a2-q14h-01gp-xhaw-3zvw  --bitrate 6000```
+```sh
+python3 publish.py --rtmp "rtmp://a.rtmp.youtube.com/live2/YOUR_STREAM_KEY" --bitrate 6000
+```
 
-Things like bitrate, width, height, raw, framerate are also supported, but not a whole lot else.
+Use the publishing URL from your streaming service. The startup pipeline log includes that URL, so redact the stream key before sharing logs.
 
-RTMP support is currently experimental; example use with a Jetson here: https://www.youtube.com/watch?v=8JOn2sK4GfQ
-
-You can't publish to vdo.ninja with RTMP, but rather a service like  YouTube.
+RTMP support is experimental. Options such as bitrate, width, height, raw, and framerate are supported. [Jetson demo](https://www.youtube.com/watch?v=8JOn2sK4GfQ).
 
 ### SRT support
 
