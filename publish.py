@@ -8712,7 +8712,6 @@ class WebRTCClient:
 
         atee = self.pipe.get_by_name('audiotee')
         vtee = self.pipe.get_by_name('videotee')
-        stale_webrtc = self.pipe.get_by_name(uuid)
         stale_qa = self.pipe.get_by_name(f"qa-{uuid}")
         stale_qv = self.pipe.get_by_name(f"qv-{uuid}")
         self._release_multiviewer_tee_branch(
@@ -8721,13 +8720,11 @@ class WebRTCClient:
         self._release_multiviewer_tee_branch(
             client, 'qv_tee_pad', vtee, stale_qv
         )
-        self._remove_pipeline_element_by_name(
-            f"qa-{uuid}", downstream=stale_webrtc
-        )
-        self._remove_pipeline_element_by_name(
-            f"qv-{uuid}", downstream=stale_webrtc
-        )
+        # A pending WebRTC branch can still block queue output. Stop the
+        # downstream element before waiting for its queues to reach NULL.
         self._remove_pipeline_element_by_name(uuid)
+        self._remove_pipeline_element_by_name(f"qa-{uuid}")
+        self._remove_pipeline_element_by_name(f"qv-{uuid}")
         client['qa'] = None
         client['qv'] = None
         client['qa_tee_pad'] = None

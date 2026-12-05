@@ -63,6 +63,7 @@ class FakeElement:
 class FakePipeline:
     def __init__(self, elements=None):
         self.elements = {element.get_name(): element for element in (elements or [])}
+        self.removed_names = []
 
     def get_by_name(self, name):
         return self.elements.get(name)
@@ -75,7 +76,10 @@ class FakePipeline:
         return True
 
     def remove(self, element):
-        return self.elements.pop(element.get_name(), None) is element
+        if self.elements.pop(element.get_name(), None) is not element:
+            return False
+        self.removed_names.append(element.get_name())
+        return True
 
 
 class FakeTimer:
@@ -129,8 +133,7 @@ class MultiviewerCleanupTests(unittest.TestCase):
         self.assertEqual(set(pipeline.elements), {"audiotee", "videotee"})
         self.assertIn(audio_pad, audio_tee.released_pads)
         self.assertIn(video_pad, video_tee.released_pads)
-        self.assertIn(webrtc, audio_queue.unlinked)
-        self.assertIn(webrtc, video_queue.unlinked)
+        self.assertEqual(pipeline.removed_names, [uuid, f"qa-{uuid}", f"qv-{uuid}"])
         self.assertIs(peer["webrtc"], webrtc)
         self.assertEqual(peer["qa"], None)
         self.assertEqual(peer["qv"], None)
