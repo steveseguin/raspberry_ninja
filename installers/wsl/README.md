@@ -19,23 +19,19 @@ Anyways, once Ubuntu is installed, you'd open that. You might be able to just se
 
 From that Linux command prompt shell, you'd install and use Raspberry Ninja. Pretty nifty!
 
-### This install may not have broad hardware support; cameras, encoders, etc, but the basics are there
+### Install Raspberry Ninja inside Ubuntu
+
+Run the [standard runtime install](../../QUICK_START.md#1-install) in the Ubuntu (WSL) shell, not in PowerShell or a native Windows Python environment. Use Ubuntu’s system `python3` so it can find the `python3-gi` bindings installed by the script. You do not need `pip --break-system-packages`.
+
+```bash
+cd ~
+curl -fL https://raw.githubusercontent.com/steveseguin/raspberry_ninja/main/install.sh -o install-raspberry-ninja.sh && \
+  bash install-raspberry-ninja.sh --non-interactive --runtime-only --skip-system-upgrade && \
+  cd ~/raspberry_ninja && \
+  python3 publish.py --test
 ```
-sudo apt-get update && sudo apt upgrade -y
-sudo apt-get install python3-pip -y
 
-sudo apt-get install -y libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-tools gstreamer1.0-x python3-pyqt5 python3-opengl gstreamer1.0-alsa gstreamer1.0-gl gstreamer1.0-qt5 gstreamer1.0-gtk3 gstreamer1.0-pulseaudio gstreamer1.0-nice gstreamer1.0-plugins-base-apps
-
-pip3 install --break-system-packages websockets cryptography
-pip3 install aiohttp --break-system-packages
-
-sudo apt-get install git -y
-cd ~ 
-git clone https://github.com/steveseguin/raspberry_ninja
-cd raspberry_ninja
-python3 publish.py --test
-```
-Raspberry.Ninja should be running now, and you can open the provided link in your browser to confirm.
+Continue only if the installer reports success. Open the printed viewer link in your browser to check the test stream. The test pattern does not require a camera; it does not verify USB camera access or hardware encoding in WSL.
 
 Using a camera on WSL is a bit more tricky, but running `gst-inspect-1.0 | grep "src"` will give you a sense of what media sources you have available to you. It could be possible to pipe encoded video data into Raspberry.Ninja via OBS Studio for example, however specifying the video meta data (caps) and getting the piping setup right is then needed.  This process needs to be documented.
 
