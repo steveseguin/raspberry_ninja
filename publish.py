@@ -364,6 +364,18 @@ def hex_to_ansi(hex_color):
 # Global webserver reference for logging
 _webserver_instance = None
 
+def reserve_media_stdout():
+    """Keep the original stdout pipe for GStreamer and send diagnostics to stderr."""
+    sys.stdout.flush()
+    media_fd = os.dup(1)
+    try:
+        os.dup2(2, 1)
+    except OSError:
+        os.close(media_fd)
+        raise
+    return media_fd
+
+
 def printc(message, color_code=None):
     reset_color = "\033[0m"
 
@@ -3428,6 +3440,7 @@ class WebRTCClient:
         self._relay_states = {}
         self.ndiout = params.ndiout
         self.fdsink = params.fdsink
+        self.fdsink_fd = getattr(params, "fdsink_fd", 1)
         self.v4l2sink = params.v4l2sink
         self.v4l2sink_width = clamp_int(getattr(params, "v4l2sink_width", 1280), 16, 7680)
         self.v4l2sink_height = clamp_int(getattr(params, "v4l2sink_height", 720), 16, 4320)
@@ -8233,6 +8246,8 @@ class WebRTCClient:
                     scale = Gst.ElementFactory.make("videoscale", "fd_scale")
                     caps_filter = Gst.ElementFactory.make("capsfilter", "fd_caps")
                     sink = Gst.ElementFactory.make("fdsink", "fd_sink")
+                    if sink is not None:
+                        sink.set_property("fd", self.fdsink_fd)
 
                     if "VP8" in name:
                         depay = Gst.ElementFactory.make("rtpvp8depay", "vp8_depay")
@@ -8474,7 +8489,10 @@ class WebRTCClient:
                     pad.link(sink)
                 elif self.fdsink:
                     #if "OPUS" in name:
-                    out = Gst.parse_bin_from_description("queue ! rtpopusdepay ! opusparse ! opusdec ! audioconvert ! audioresample ! audio/x-raw,format=S16LE,rate=48000 ! fdsink", True)
+                    out = Gst.parse_bin_from_description(
+                        "queue ! rtpopusdepay ! opusparse ! opusdec ! audioconvert ! audioresample "
+                        f"! audio/x-raw,format=S16LE,rate=48000 ! fdsink fd={self.fdsink_fd}", True
+                    )
                     
                     self.pipe.add(out)
                     out.sync_state_with_parent()
@@ -13920,7 +13938,6 @@ async def main():
 
         # Override args with config values (but command line args take precedence)
         apply_config_overrides(args, parser, config, sys.argv[1:])
-        print(f"Loaded configuration from: {config_path}")
 
     try:
         for option in ('width', 'height', 'framerate', 'bitrate', 'audiobitrate'):
@@ -13962,6 +13979,14 @@ async def main():
     except ValueError as exc:
         parser.error(str(exc))
     
+    if args.fdsink:
+        try:
+            args.fdsink_fd = reserve_media_stdout()
+        except OSError as exc:
+            parser.error(f"cannot reserve stdout for --fdsink: {exc}")
+    if args.config:
+        print(f"Loaded configuration from: {config_path}")
+
     if args.force_h264_profile and not args.force_h264_profile_id:
         alias = args.force_h264_profile.strip().lower()
         mapped = H264_PROFILE_ALIASES.get(alias)
