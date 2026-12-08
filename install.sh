@@ -1017,9 +1017,16 @@ test_installation() {
     
     if [[ ! $REPLY =~ ^[Nn]$ ]]; then
         print_color "$YELLOW" "Starting test stream for 10 seconds..."
-        timeout 10 python3 "$SCRIPT_DIR/publish.py" --test || true
+        local test_status=0
+        timeout 10 python3 "$SCRIPT_DIR/publish.py" --test || test_status=$?
         echo
-        print_color "$GREEN" "✓ Test completed"
+        case "$test_status" in
+            0)   print_color "$YELLOW" "Test publisher exited normally; playback was not verified." ;;
+            124) print_color "$YELLOW" "Test publisher reached the 10-second limit; playback was not verified." ;;
+            *)   print_color "$YELLOW" "Test publisher failed (exit $test_status); installation can continue." ;;
+        esac
+        echo "For a live check, look for moving video in the browser and a connected peer in the terminal."
+        echo "For a local media check without publishing: python3 \"$SCRIPT_DIR/tools/media_self_test.py\""
     fi
 }
 
