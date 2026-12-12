@@ -260,11 +260,12 @@ async function generateReleaseNotes(currentVersion, newVersion, lastCommitSha, a
     
     // Add installation reminder
     releaseNotes += `### Installation\n\n`;
-    releaseNotes += `For installation instructions, please refer to the platform-specific guides:\n`;
-    releaseNotes += `- [Raspberry Pi](./raspberry_pi/README.md)\n`;
-    releaseNotes += `- [NVIDIA Jetson](./nvidia_jetson/README.md)\n`;
-    releaseNotes += `- [Orange Pi](./orangepi/README.md)\n`;
-    releaseNotes += `- [Ubuntu](./ubuntu/README.md)\n\n`;
+    const project = 'https://github.com/steveseguin/raspberry_ninja/blob/main';
+    releaseNotes += `[Quick start](${project}/QUICK_START.md) · [All platforms](${project}/installers/README.md)\n\n`;
+    releaseNotes += `- [Raspberry Pi](${project}/installers/raspberry_pi/README.md)\n`;
+    releaseNotes += `- [NVIDIA Jetson](${project}/installers/nvidia_jetson/README.md)\n`;
+    releaseNotes += `- [Orange Pi](${project}/installers/orangepi/README.md)\n`;
+    releaseNotes += `- [Ubuntu](${project}/installers/ubuntu/README.md)\n\n`;
     
     // Add upgrade notes if major version
     if (analysis.bumpType === 'major') {

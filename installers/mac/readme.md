@@ -1,10 +1,6 @@
-**Raspberry Ninja runs on a Mac!** Useful if you want low level control over your VDO.Ninja outputs, or perhaps you want to use VDO.Ninaj with OpenCV/SciKit for your next AI project. Anyways, the installer guide is below
+# Raspberry Ninja on macOS
 
-#### Moderate pain tolerance needed to install on Mac
-
-Installing Raspberry Ninja for Mac OS is made a bit more difficult due to the decision not to include GStreamer-WebRTC support by the Homebrew developers. see: https://github.com/Homebrew/homebrew-core/pull/25680.  Be sure to provide them feedback that you think its valuable to have included by default. It could the easiest way to install Raspberry Ninja with a minor change. :)
-
-It's also possible to install Gstreamer on Mac OS using an install package provided by the Gstreamer developers, but it's unsigned (so Apple makes it annoying to install), the website for it is often offline, and I'm not sure how to get its Python-bindings working. If somneone can provide instructions for it instead though, I'll include them though.
+The macOS setup uses Python and GStreamer with WebRTC support. If GStreamer is already installed, check `gst-inspect-1.0 webrtcbin` and `python3 publish.py --help` from the project directory. If both work, try the [camera-free test](../../QUICK_START.md#optional-one-time-test) before changing your installation.
 
 ## Homebrew install method for Mac OS X
 

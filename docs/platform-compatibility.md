@@ -121,10 +121,7 @@ This does not establish VP8 hardware support on newer JetPack releases.
 
 The modern encoder uses bitrate in bits per second and `control-rate=1`, as
 documented in [NVIDIA's accelerated GStreamer guide](https://docs.nvidia.com/jetson/archives/r35.6.2/DeveloperGuide/SD/Multimedia/AcceleratedGstreamer.html).
-Factory detection does not prove the encoder works on a particular SoC or
-JetPack image. Inspect the printed pipeline and test real frames; the new
-NVIDIA encoder selection has regression coverage but has not been validated
-on physical Jetson hardware in this review.
+Check the selected encoder in the printed pipeline. Try the actual camera at a supported mode and confirm moving video on the receiving device. For a Theta Z1, see the [Jetson 360 camera setup script](../installers/nvidia_jetson/theta_z1_install.sh).
 
 See the [Jetson installer notes](../installers/nvidia_jetson/README.md). Those notes target specific JetPack generations; newer Jetsons should be inventoried and tested independently.
 

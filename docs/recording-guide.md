@@ -1,6 +1,15 @@
-# Recording guide
+# Record VDO.Ninja streams and rooms
 
-`--record` and `--record-room` pull remote VDO.Ninja streams to disk; they do not publish the local camera. To save a copy while publishing your own camera or test source, use `--save` instead.
+Choose the command for the source you want to save. Run it in the directory where you want the files to appear.
+
+| Source | Command |
+| --- | --- |
+| Your outgoing camera | Add `--save` to your publishing command |
+| [One remote stream](#single-stream-recording) | `python3 publish.py --record STREAM_ID` |
+| [Separate files for each room participant](#room-recording) | `python3 publish.py --room ROOM_NAME --record-room` |
+| [HLS playlist and segments](#hls-recording) | `python3 publish.py --record STREAM_ID --hls --hls-splitmux` |
+
+Use the same password as the sender. Add `--password 'YOUR_PASSWORD'` for a custom password or `--password false` only for a stream that explicitly disables it. Stop with Ctrl+C and let the files finish writing. To make one MP4 from separate tracks, [combine the files](#combine-separate-audio-and-video).
 
 ## Save the outgoing stream
 
@@ -23,23 +32,8 @@ leave. Stop with Ctrl+C to finalize the Matroska file before using it.
 
 ## Single-stream recording
 
-To publish an existing file without re-encoding video, use `--filesrc2 clip.mp4
---noaudio` for H.264 in MP4, or `--filesrc2 clip.webm --vp8 --noaudio` (or
-`--vp9`) for WebM/Matroska. The codec flag must match the file. VP9 passthrough
-requires `rtpvp9pay`, but does not require `vp9enc`. This path does not forward
-the file's audio. Use `--filesrc` when video decoding and re-encoding are needed.
-
-H.264 MP4 passthrough also supports `--rtmp URL`. Add `--save` to write a local
-Matroska copy of the video while publishing, with either RTMP or WebRTC output.
-RTMP playback exits with status 0 at normal end-of-file, 1 on a pipeline error,
-and 130 on Ctrl+C.
-VP8 and VP9 file passthrough also support `--save` when publishing over WebRTC;
-the recording keeps the original video codec without re-encoding.
-
 ```bash
-python3 -u publish.py \
-  --record STREAM_ID \
-  --password false
+python3 -u publish.py --record STREAM_ID
 ```
 
 Audio is recorded by default. Add `--noaudio` for video only.
@@ -75,8 +69,7 @@ Record every participant in a room:
 ```bash
 python3 -u publish.py \
   --room ROOM_NAME \
-  --record-room \
-  --password false
+  --record-room
 ```
 
 Limit recording to selected stream IDs:
@@ -85,21 +78,19 @@ Limit recording to selected stream IDs:
 python3 -u publish.py \
   --room ROOM_NAME \
   --record-room \
-  --record-streams "camera-one,camera-two" \
-  --password false
+  --record-streams "camera-one,camera-two"
 ```
 
-Each participant is handled separately. Expect codec-appropriate video files and separate audio files rather than one mixed room file.
+Each participant has separate video and audio files. For speech-to-text output, see [local transcription with Whisper](integrations.md#audio-transcription).
 
 ## HLS recording
 
-The validated compatibility path is the splitmux backend:
+Add `--hls --hls-splitmux` to a recording command.
 
 ```bash
 python3 -u publish.py \
   --record STREAM_ID \
-  --hls --hls-splitmux \
-  --password false
+  --hls --hls-splitmux
 ```
 
 This produces an `.m3u8` playlist and numbered `.ts` MPEG-TS segments. H.264 is used for video and AAC for audio; non-H.264 input is transcoded and can be expensive on small boards.
@@ -110,8 +101,7 @@ Serve the current recording directory with the built-in server:
 python3 -u publish.py \
   --record STREAM_ID \
   --hls --hls-splitmux \
-  --webserver 8080 \
-  --password false
+  --webserver 8080
 ```
 
 Open the playlist named in the log through port 8080. For browser playback, open
@@ -127,11 +117,11 @@ For recordings that are already on disk, run
 files only; open the player HTML locally. The built-in dashboard uses
 `http://DEVICE:8080/hls/PLAYLIST.m3u8` instead.
 
-`--hls` without `--hls-splitmux` keeps the older manual backend for platform compatibility. It produced empty segments in testing on GStreamer 1.18, so it is not the recommended general-purpose path. Do not remove it without testing the platforms that still depend on it.
+Keep `--hls-splitmux` on GStreamer 1.18. The older `--hls` backend can produce empty segments on that version.
 
 ## Validate recordings
 
-Identify the real container:
+Check which container and tracks a recording uses.
 
 ```bash
 gst-typefind-1.0 recording.ts
@@ -139,18 +129,24 @@ ffprobe -hide_banner recording.ts
 ffprobe -hide_banner recording_audio.webm
 ```
 
-Decode without requiring a display or speaker:
+Test decoding without a display or speaker.
 
 ```bash
 gst-launch-1.0 -q filesrc location=recording.ts ! decodebin ! fakesink
 gst-launch-1.0 -q filesrc location=recording_audio.webm ! decodebin ! fakesink
 ```
 
-For HLS, confirm all three layers:
+For HLS, run the checker from the recording directory or pass the path to a playlist.
 
 ```bash
-test -s recording.m3u8
-grep -v '^#' recording.m3u8
+python3 tools/check_hls_status.py recording.m3u8
+```
+
+Omit the filename to check the newest playlist in the current directory. The checker looks for missing or empty segments and runs `ffprobe` when installed. A playlist without `ENDLIST` may still be recording. Check whether new segments are appearing.
+
+If the playlist looks good but playback fails, test a listed segment directly.
+
+```bash
 gst-typefind-1.0 recording_00000.ts
 gst-launch-1.0 -q filesrc location=recording_00000.ts ! decodebin ! fakesink
 ```
@@ -180,6 +176,21 @@ python3 tools/combine_recordings.py --audio-offset 0 video.ts audio.webm combine
 ```
 
 Positive offsets delay audio; negative offsets delay video. For example, `--audio-offset 0.25` adds 250 ms of silence before the audio. This overrides container timestamps. Keep the originals until the combined file has been inspected and decoded successfully.
+
+## Publish an existing file
+
+To publish an existing file without re-encoding video, use `--filesrc2 clip.mp4
+--noaudio` for H.264 in MP4, or `--filesrc2 clip.webm --vp8 --noaudio` (or
+`--vp9`) for WebM/Matroska. The codec flag must match the file. VP9 passthrough
+requires `rtpvp9pay`, but does not require `vp9enc`. This path does not forward
+the file's audio. Use `--filesrc` when video decoding and re-encoding are needed.
+
+H.264 MP4 passthrough also supports `--rtmp URL`, [`--srt URL` and `--srtla URL`](srt.md).
+Add `--save` to write a local Matroska copy of the video while publishing.
+RTMP playback exits with status 0 at normal end-of-file, 1 on a pipeline error,
+and 130 on Ctrl+C.
+VP8 and VP9 file passthrough also support `--save` when publishing over WebRTC;
+the recording keeps the original video codec without re-encoding.
 
 ## Resource planning
 

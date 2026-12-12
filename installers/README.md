@@ -1,16 +1,9 @@
 # Platform-specific installers
 
-Most users should start with the universal installer from the repository root:
+On Raspberry Pi OS, Debian, Ubuntu or Arch Linux, follow the [quick start](../QUICK_START.md) for installation and a first stream. If the repository is already cloned, run the following from the project directory.
 
 ```bash
-./install.sh
-```
-
-For a basic non-interactive install:
-
-```bash
-curl -fL https://raw.githubusercontent.com/steveseguin/raspberry_ninja/main/install.sh -o install-raspberry-ninja.sh && \
-  bash install-raspberry-ninja.sh --non-interactive --runtime-only --skip-system-upgrade
+bash install.sh --non-interactive --runtime-only --skip-system-upgrade
 ```
 
 The platform directories contain additional notes and scripts for hardware-specific or manually managed installations:
@@ -26,13 +19,4 @@ The platform directories contain additional notes and scripts for hardware-speci
 
 Do not assume a platform guide's dated package versions apply to a newer image. Inventory the actual environment and use capability-based fallbacks described in the [platform compatibility guide](../docs/platform-compatibility.md).
 
-After installation, prove the signaling and software codec path before adding hardware:
-
-```bash
-python3 -u publish.py \
-  --test --h264 --noaudio \
-  --width 640 --height 360 --framerate 15 --bitrate 500 \
-  --streamid rn-test --password false
-```
-
-Continue with the [quick start](../QUICK_START.md), [operations guide](../docs/operations-guide.md), or [Pi Zero 2 W low-memory guide](../docs/pi-zero-2-w-unattended-webrtc.md).
+After installation, [try a stream without a camera](../QUICK_START.md#optional-one-time-test). For a Pi Zero 2 W, follow the [low-memory guide](../docs/pi-zero-2-w-unattended-webrtc.md).

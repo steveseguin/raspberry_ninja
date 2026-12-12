@@ -1,39 +1,28 @@
-# Raspberry Ninja documentation
+# Raspberry Ninja guides
 
-Raspberry Ninja publishes, receives, records, and relays VDO.Ninja streams from Linux systems and single-board computers. Most Raspberry Pi users only need the short [Quick start](../QUICK_START.md); the other guides are available when doing something advanced or diagnosing a problem.
+[Install and try a stream](../QUICK_START.md) to send video to OBS or a browser, or set up a Raspberry Pi as an HDMI receiver.
 
-## Start here
+## Streaming and recording
 
 | Goal | Guide |
 | --- | --- |
-| Set up a Pi as a sender or TV receiver | [Quick start](../QUICK_START.md) |
-| Configure a Pi Zero 2 W as an unattended sender or HDMI receiver | [Pi Zero 2 W unattended WebRTC](pi-zero-2-w-unattended-webrtc.md) |
-| Validate recovery, soak behavior, and unattended readiness | [Unattended validation checklist](unattended-validation-checklist.md) |
-| Run and monitor publishers, receivers, and test benches | [Operations guide](operations-guide.md) |
-| Record one stream, a room, or HLS segments | [Recording guide](recording-guide.md) |
-| Diagnose installation, media, display, network, or resource failures | [Troubleshooting](troubleshooting.md) |
-| Understand board, OS, camera-stack, and GStreamer differences | [Platform compatibility](platform-compatibility.md) |
+| Choose a camera or microphone | [USB and HDMI capture](operations-guide.md#publish-a-usb-camera-or-hdmi-capture-device) · [Pi cameras](platform-compatibility.md#raspberry-pi-camera-stacks) · [Audio](operations-guide.md#add-audio) |
+| Send one stream to multiple viewers | [Multiple viewers](operations-guide.md#multiple-viewers-and-stalled-connections) |
+| Add a clock or buffer time to video | [Timestamp overlays](operations-guide.md#add-a-timestamp-or-clock) |
+| Show video on a TV | [HDMI receiver and reconnect settings](operations-guide.md#run-a-receiver) |
+| Save video and audio | [Recording a stream or room](recording-guide.md) · [HLS](recording-guide.md#hls-recording) · [Combine files](recording-guide.md#combine-separate-audio-and-video) |
+| Connect a relay or streaming service | [WHIP, WHEP, Meshcast, RTMP and TURN](streaming-protocols.md) |
+| Send video to OBS or receive an encoder | [SRT input and output](srt.md) · [SRTLA bonding](srt.md#bond-multiple-links-with-srtla) |
+| Integrate with other software | [NDI, virtual cameras, OpenCV, room alerts and MIDI](integrations.md) · [Whisper transcription](integrations.md#audio-transcription) |
 
-## Platform installation
+## Setup and monitoring
 
-- [Installer overview](../installers/README.md)
-- [Raspberry Pi](../installers/raspberry_pi/README.md)
-- [NVIDIA Jetson](../installers/nvidia_jetson/README.md)
-- [Orange Pi](../installers/orangepi/README.md)
-- [Ubuntu](../installers/ubuntu/README.md)
-- [Windows Subsystem for Linux](../installers/wsl/README.md)
-- [macOS](../installers/mac/readme.md)
+- [Platform installers](../installers/README.md) and [hardware compatibility](platform-compatibility.md)
+- [Pi Zero 2 W setup](pi-zero-2-w-unattended-webrtc.md) and [unattended operation checklist](unattended-validation-checklist.md)
+- [Settings in JSON](operations-guide.md#save-settings-in-a-json-configuration), [start at boot](operations-guide.md#run-unattended-with-systemd) and [web dashboard](operations-guide.md#web-dashboard)
 
-## Documentation conventions
+Run commands from the repository directory. Replace example stream IDs, rooms and device paths with yours. Use matching passwords. `--password false` disables the extra VDO.Ninja encryption layer and is intended for isolated tests.
 
-- Commands are run from the repository directory unless a guide says otherwise.
-- `STREAM_ID`, `ROOM_NAME`, device paths, usernames, and passwords are placeholders.
-- `--password false` is useful for an isolated test, but disables VDO.Ninja's additional application-level encryption. Use the same strong password at both ends for deployment.
-- A GStreamer element being installed does not prove that its driver and memory path work. Probe the actual device and keep a software fallback.
-- Hardware advice is a starting point. Confirm the actual board, OS, kernel, GStreamer version, plugins, camera stack, and device modes before tuning.
+## Support
 
-## Engineering records
-
-Files under [`dev_notes`](../dev_notes/) document dated investigations and test results. They are useful for reproducing a finding, but they are not current operator instructions. Use the guides above for deployment commands.
-
-When reporting a bug, include the environment bundle from [Troubleshooting](troubleshooting.md#collect-an-environment-bundle), the complete command, and the first GStreamer error before any cascade of follow-on errors.
+[Find a fix by symptom](troubleshooting.md) · [Ask on Discord](https://discord.vdo.ninja) · [Report a problem](troubleshooting.md#reporting-a-problem) · [Project home](../README.md)

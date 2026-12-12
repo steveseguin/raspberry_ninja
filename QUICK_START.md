@@ -1,88 +1,61 @@
-# Raspberry Ninja quick start
+# Stream a Raspberry Pi camera to OBS or a browser
 
-## 1. Install
+Use a test pattern first, then choose a camera sender or HDMI receiver. The same test works on a Linux desktop.
 
-On Raspberry Pi OS, Ubuntu, Debian, or Arch Linux, run as your normal user with sudo access:
+## Install Raspberry Ninja
+
+On Raspberry Pi OS, Debian, Ubuntu or Arch Linux, open a terminal as a regular user with sudo access.
 
 ```bash
 cd ~
 curl -fL https://raw.githubusercontent.com/steveseguin/raspberry_ninja/main/install.sh -o install-raspberry-ninja.sh && \
   bash install-raspberry-ninja.sh --non-interactive --runtime-only --skip-system-upgrade
-cd ~/raspberry_ninja
 ```
 
-Continue only after the installer succeeds. This installs runtime dependencies
-without a full OS upgrade. On Arch, pacman uses your existing package databases.
-If you already have a clone,
-run `bash install.sh --non-interactive --runtime-only --skip-system-upgrade`
-from that directory instead.
+This installs the runtime without a full OS upgrade. Arch uses the current local package databases. If you already cloned the repository, run `bash install.sh --non-interactive --runtime-only --skip-system-upgrade` inside it instead.
 
-## 2. Set up a Raspberry Pi to start at boot
+For Jetson, Orange Pi, Windows (WSL) or macOS, follow the [platform guide](installers/README.md). On a Pi Zero 2 W, see the [low-memory setup](docs/pi-zero-2-w-unattended-webrtc.md).
+
+## Optional one-time test
+
+After installation succeeds, run this from the project directory. No camera or microphone is required.
+
+```bash
+cd ~/raspberry_ninja
+python3 publish.py --test --h264 --noaudio \
+  --width 640 --height 360 --framerate 15 --bitrate 500
+```
+
+1. Copy the full **View at** link printed in the terminal. The test generates a new stream ID each time.
+2. Open it in a browser. To use OBS, add a **Browser** source, paste the link into **URL** and set the size to 640 by 360.
+3. Check for moving video, then press Ctrl+C in the terminal to stop.
+
+The link appears before anyone connects. If the browser keeps waiting, [check the connection](docs/troubleshooting.md#signaling-connects-but-bitrate-stays-at-zero). To check software codecs offline, run `python3 tools/media_self_test.py`.
+
+## Start at boot on a Raspberry Pi
+
+Connect the camera or TV first. On a Pi running Linux with systemd, run this from the project directory.
 
 ```bash
 sudo python3 tools/setup.py
 ```
 
-Choose **Show video on a TV** or **Send camera video**. Setup lists detected
-cameras and microphones, writes a configuration, and enables and starts a systemd
-service. Connect the camera or TV first. The selected video defaults may need
-adjustment for your camera's supported resolutions and frame rates.
+Choose a unique stream name using letters, numbers, hyphens or underscores. Set a private password and use the same name and password at both ends.
 
-Use the same stream name and password at both ends. That is all most Raspberry
-Pi setups need.
+- **Send camera video** lets you select a camera and an optional microphone. Open the printed viewer link in your browser or OBS. If the camera won't start, [check its capture modes](docs/troubleshooting.md#camera-or-microphone-missing).
+- **Show video on a TV** waits for a sender on the chosen stream. On a second Pi, choose **Send camera video** with the same details. For a browser sender, use the **Sender URL** in the receiver's service log and allow camera access.
 
-Passwords follow VDO.Ninja's browser encoding, including spaces and punctuation.
-Copy the printed viewer link so its password characters stay intact. When the
-other end is an older Raspberry Ninja using an unescaped password, enable
-`--raw-password` (or `"raw_password": true` in JSON) on the updated endpoint.
+Setup starts the selected service now and at boot. Run setup again to change that service. For one-off commands, see [USB camera capture](docs/operations-guide.md#publish-a-usb-camera-or-hdmi-capture-device) or [HDMI playback](docs/operations-guide.md#run-a-receiver).
 
-The guided service setup targets Raspberry Pi Linux systems with systemd. For
-Jetson, Orange Pi, desktops, or other platforms, use the
-[platform installation guides](installers/README.md) and manual commands.
+## Check the service
 
-To check a guided sender (use `raspberry-ninja-viewer` for a receiver):
+For a receiver, run the following. For a sender, replace `raspberry-ninja-viewer` with `raspberry-ninja-sender` in both commands.
 
 ```bash
-sudo systemctl status raspberry-ninja-sender
-sudo journalctl -u raspberry-ninja-sender -n 30 --no-pager
+sudo systemctl status raspberry-ninja-viewer --no-pager
+sudo journalctl -u raspberry-ninja-viewer -b -n 60 --no-pager
 ```
 
-Re-run setup to change the stream name, password, or source; it restarts the
-selected service. Advanced service options are documented by
-`python3 tools/install_unattended.py --help` and its `sender --help` or
-`receiver --help` subcommands.
+Keep viewer and sender links private. Copy the full link to preserve spaces and punctuation in the password. With an older Raspberry Ninja endpoint that uses an unescaped password, use `--raw-password` or `"raw_password": true` on the updated endpoint.
 
-## Optional one-time test
-
-For reusable manual commands, see
-[JSON configuration and command-line overrides](docs/operations-guide.md#save-settings-in-a-json-configuration).
-
-To publish a small test pattern without changing the saved setup:
-
-```bash
-python3 publish.py --test --h264 --noaudio \
-  --width 640 --height 360 --framerate 15 --bitrate 500 \
-  --streamid rn-test --password false
-```
-
-Open `https://vdo.ninja/?view=rn-test&password=false` and stop the test with
-Ctrl+C. Use a real password for anything beyond this first test.
-
-Choose a unique stream name if someone else might be using `rn-test`. The printed
-viewer link is available before a viewer connects; expect moving video in the
-browser and a connected peer in the terminal before considering the test complete.
-If the browser keeps waiting, check that the stream name and password match and
-that the publisher reports a successful signaling connection.
-
-Width, height, frame rate, and audio/video bitrate must be positive integers;
-the chosen camera still needs to support the requested capture mode. If the
-optional web dashboard cannot start because its port is occupied, choose another
-port (for example, `--webserver 8090`).
-
-For a local software encode/decode check without publishing a stream, run
-`python3 tools/media_self_test.py`. Missing codecs are reported as skipped;
-a failed probe or no passing probes returns a nonzero exit status. This does
-not test the camera, hardware encoders, HDMI output, or network connectivity.
-
-If setup reports a problem, continue with [Troubleshooting](docs/troubleshooting.md).
-Advanced commands remain available in the [documentation index](docs/README.md).
+[Save settings in JSON](docs/operations-guide.md#save-settings-in-a-json-configuration) · [Advanced service setup](docs/operations-guide.md#run-unattended-with-systemd) · [Troubleshooting](docs/troubleshooting.md) · [All guides](docs/README.md)

@@ -16,10 +16,10 @@ This release includes bug fixes and minor improvements.
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -43,10 +43,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -75,10 +75,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -107,10 +107,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -139,10 +139,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -171,10 +171,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -204,10 +204,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -245,10 +245,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -277,10 +277,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -305,10 +305,10 @@ This release includes new features and improvements.
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -333,10 +333,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -365,10 +365,10 @@ The main streaming script has been updated. New features or improvements have be
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -392,10 +392,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -424,10 +424,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -456,10 +456,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -488,10 +488,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -520,10 +520,10 @@ The main streaming script has been updated. New features or improvements have be
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -547,10 +547,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -580,10 +580,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -612,10 +612,10 @@ The main streaming script has been updated. New features or improvements have be
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -639,10 +639,10 @@ The main streaming script has been updated. New features or improvements have be
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -667,10 +667,10 @@ The main streaming script has been updated. New features or improvements have be
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -694,10 +694,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -726,10 +726,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -758,10 +758,10 @@ The main streaming script has been updated. New features or improvements have be
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -785,10 +785,10 @@ The main streaming script has been updated. New features or improvements have be
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -812,10 +812,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -844,10 +844,10 @@ The main streaming script has been updated. New features or improvements have be
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -871,10 +871,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -903,10 +903,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -951,10 +951,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -997,10 +997,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -1041,10 +1041,10 @@ The main streaming script has been updated. New features or improvements have be
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -1068,10 +1068,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -1109,10 +1109,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -1147,10 +1147,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -1191,10 +1191,10 @@ The main streaming script has been updated. New features or improvements have be
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -1221,10 +1221,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -1270,10 +1270,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -1316,10 +1316,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -1357,10 +1357,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -1391,10 +1391,10 @@ The main streaming script has been updated. This includes significant changes th
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 ### ⚠️ Upgrade Notes
 
@@ -1423,10 +1423,10 @@ The main streaming script has been updated. New features or improvements have be
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -1451,10 +1451,10 @@ The main streaming script has been updated. New features or improvements have be
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -1500,10 +1500,10 @@ This release includes bug fixes and minor improvements.
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -1548,10 +1548,10 @@ The main streaming script has been updated. New features or improvements have be
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---
@@ -1605,10 +1605,10 @@ This release includes bug fixes and minor improvements.
 ### Installation
 
 For installation instructions, please refer to the platform-specific guides:
-- [Raspberry Pi](./raspberry_pi/README.md)
-- [NVIDIA Jetson](./nvidia_jetson/README.md)
-- [Orange Pi](./orangepi/README.md)
-- [Ubuntu](./ubuntu/README.md)
+- [Raspberry Pi](installers/raspberry_pi/README.md)
+- [NVIDIA Jetson](installers/nvidia_jetson/README.md)
+- [Orange Pi](installers/orangepi/README.md)
+- [Ubuntu](installers/ubuntu/README.md)
 
 
 ---

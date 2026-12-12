@@ -1,1 +1,97 @@
 theme: jekyll-theme-slate
+title: Raspberry Ninja
+tagline: Raspberry Pi WebRTC streaming to OBS and browsers
+description: Stream a Raspberry Pi camera to OBS or a browser with VDO.Ninja, use a Pi as an HDMI receiver, or record WebRTC streams and rooms.
+url: https://raspberry.ninja
+lang: en
+exclude:
+  - templates
+plugins:
+  - jekyll-seo-tag
+  - jekyll-sitemap
+  - jekyll-relative-links
+  - jekyll-optional-front-matter
+  - jekyll-readme-index
+  - jekyll-titles-from-headings
+  - jekyll-default-layout
+
+titles_from_headings:
+  strip_title: false
+readme_index:
+  with_frontmatter: true
+optional_front_matter:
+  remove_originals: true
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      image: /assets/raspberry-ninja.png
+  - scope:
+      path: "README.md"
+    values:
+      title: Raspberry Pi WebRTC streaming to OBS and browsers
+  - scope:
+      path: "QUICK_START.md"
+    values:
+      description: Install Raspberry Ninja, test a live stream without a camera and set up a Raspberry Pi camera sender or HDMI receiver to start at boot.
+  - scope:
+      path: "docs/README.md"
+    values:
+      title: Camera setup, recording and playback guides
+      description: Find setup instructions for cameras, HDMI playback, room recording, streaming servers and unattended Raspberry Pi operation.
+  - scope:
+      path: "docs/operations-guide.md"
+    values:
+      title: Camera, audio, dashboard and service settings
+      description: Choose a camera, add audio, monitor WebRTC bitrate and run Raspberry Ninja with JSON settings or a systemd service.
+  - scope:
+      path: "docs/troubleshooting.md"
+    values:
+      title: Troubleshoot camera, WebRTC and HDMI problems
+      description: Fix missing cameras, zero bitrate, HDMI playback, GStreamer encoder errors and recording problems in Raspberry Ninja.
+  - scope:
+      path: "docs/recording-guide.md"
+    values:
+      description: Record one VDO.Ninja stream or an entire room, create an HLS playlist and combine separate audio and video tracks with FFmpeg.
+  - scope:
+      path: "docs/streaming-protocols.md"
+    values:
+      description: Publish to a WHIP or RTMP endpoint, receive WHEP and Meshcast streams and configure STUN and TURN for WebRTC.
+  - scope:
+      path: "docs/srt.md"
+    values:
+      title: Raspberry Pi SRT streaming to OBS and SRTLA bonding
+      description: Send H.264 or H.265 to OBS, receive an SRT encoder in VDO.Ninja and bond multiple network links with SRTLA on Linux.
+  - scope:
+      path: "convert_to_numpy_examples/readme.md"
+    values:
+      description: Receive WebRTC video as NumPy arrays in Python, process BGR frames with OpenCV or stream an MJPEG preview to a browser.
+  - scope:
+      path: "docs/integrations.md"
+    values:
+      description: Connect VDO.Ninja to NDI, a virtual webcam, OpenCV or MIDI. Set up room join alerts and local audio transcription.
+  - scope:
+      path: "docs/platform-compatibility.md"
+    values:
+      description: Choose camera sources and hardware or software encoders for Raspberry Pi, NVIDIA Jetson and Orange Pi across GStreamer versions.
+  - scope:
+      path: "docs/pi-zero-2-w-unattended-webrtc.md"
+    values:
+      description: Set up a Pi Zero 2 W as a low-memory WebRTC camera sender or HDMI receiver and start it automatically with systemd.
+  - scope:
+      path: "docs/unattended-validation-checklist.md"
+    values:
+      description: Check startup, camera and audio capture, HDMI playback and reconnect behavior before leaving a Raspberry Pi sender or receiver unattended.
+  - scope:
+      path: "installers"
+    values:
+      description: Install Raspberry Ninja for low-latency WebRTC video, camera capture and playback on your platform.
+  - scope:
+      path: "dev_notes"
+    values:
+      sitemap: false
+  - scope:
+      path: "AGENTS.md"
+    values:
+      sitemap: false

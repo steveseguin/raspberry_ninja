@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="{{ site.lang }}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {% seo %}
+    <link rel="icon" type="image/png" href="{{ '/assets/raspberry-ninja.png' | relative_url }}">
+    <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}">
+  </head>
+  <body>
+    <a class="skip" href="#main_content">Skip to content</a>
+    <header id="header_wrap">
+      <nav class="inner" aria-label="Main">
+        <a class="brand" href="{{ '/' | relative_url }}">
+          <img src="{{ '/assets/raspberry-ninja.png' | relative_url }}" width="38" height="37" alt="">
+          {{ site.title }}
+        </a>
+        <a href="{{ '/QUICK_START.html' | relative_url }}">Quick start</a>
+        <a href="{{ '/docs/' | relative_url }}">Guides</a>
+        <a href="{{ '/docs/troubleshooting.html' | relative_url }}">Troubleshooting</a>
+        <a href="https://github.com/steveseguin/raspberry_ninja">GitHub</a>
+      </nav>
+    </header>
+    <main id="main_content" class="inner">
+      {{ content }}
+    </main>
+    <footer class="inner">
+      <a href="{{ '/docs/' | relative_url }}">All guides</a>
+      <a href="https://discord.vdo.ninja">Discord</a>
+      <a href="https://github.com/steveseguin/raspberry_ninja/issues">Issues</a>
+      <a href="https://github.com/steveseguin/raspberry_ninja/releases">Releases</a>
+    </footer>
+  </body>
+</html>

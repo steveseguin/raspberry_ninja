@@ -138,7 +138,8 @@ def environment_summary() -> Dict[str, str]:
 def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run local Raspberry Ninja media checks.")
     parser.add_argument("--json", action="store_true", help="print machine-readable results")
-    parser.add_argument("--only", choices=tuple(PROBES), action="append")
+    parser.add_argument("--only", choices=tuple(PROBES), action="append",
+                        help="test one codec (repeat to select more than one)")
     return parser
 
 
@@ -156,7 +157,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             status = str(result["status"])
             detail = ""
             if status == "skipped":
-                detail = " (not installed)"
+                detail = " (missing: " + ", ".join(result["missing"]) + ")"
             elif status == "failed":
                 detail = f" ({result.get('reason', 'failed')})"
             print(f"  {name}: {status}{detail}")

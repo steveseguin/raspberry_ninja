@@ -313,35 +313,53 @@ def get_exception_info(E):
     )
 
     
-def enableLEDs(level=False):
+led_gpio = None
+led_pwm = None
+LED_PIN = 12
+
+
+def setup_led():
+    global led_gpio, led_pwm
     try:
-        GPIO
-    except Exception as e:
-        return
-    global LED_Level, p_R
-    if level!=False:
-        LED_Level = level
-    p_R.start(0)      # Initial duty Cycle = 0(leds off)
-    p_R.ChangeDutyCycle(LED_Level)     # Change duty cycle
+        import RPi.GPIO as gpio
+        gpio.setwarnings(False)
+        gpio.setmode(gpio.BOARD)
+        gpio.setup(LED_PIN, gpio.OUT)
+        led_gpio = gpio
+        gpio.output(LED_PIN, gpio.HIGH)
+        led_pwm = gpio.PWM(LED_PIN, 120)
+        led_pwm.start(0)
+        enableLEDs(0.1)
+    except Exception as exc:
+        disableLEDs()
+        printwarn(f"Cannot enable --led on BOARD pin {LED_PIN}: {exc}")
+
+
+def enableLEDs(level=0.1):
+    if led_pwm is not None:
+        try:
+            led_pwm.ChangeDutyCycle(level)
+        except Exception as exc:
+            printwarn(f"Cannot update LED: {exc}")
+            disableLEDs()
+
 
 def disableLEDs():
-    try:
-        GPIO
-    except Exception as e:
+    global led_gpio, led_pwm
+    if led_gpio is None:
         return
+    try:
+        if led_pwm is not None:
+            led_pwm.stop()
+        led_gpio.output(LED_PIN, led_gpio.HIGH)
+    except Exception:
+        pass
+    try:
+        led_gpio.cleanup(LED_PIN)
+    except Exception:
+        pass
+    led_gpio = led_pwm = None
 
-    global pin, p_R
-    try:
-        if 'p_R' in globals() and p_R:
-            p_R.stop()
-        if 'pin' in globals():
-            GPIO.output(pin, GPIO.HIGH)    # Turn off all leds
-    except Exception:
-        pass
-    try:
-        GPIO.cleanup()
-    except Exception:
-        pass
 
 def hex_to_ansi(hex_color):
     hex_color = hex_color.lstrip('#')
@@ -1149,7 +1167,7 @@ def should_scan_rpi_video_devices(args) -> bool:
         getattr(args, "rpi", False)
         and not any(getattr(args, source, False) for source in (
             "test", "v4l2", "hdmi", "rpicam", "z1", "z1passthru",
-            "video_pipeline", "pipeline", "filesrc", "filesrc2", "pipein",
+            "video_pipeline", "pipeline", "filesrc", "filesrc2", "pipein", "srt_input",
             "libcamera", "nvidiacsi", "camlink", "apple", "novideo", "streamin", "midi",
         ))
     )
@@ -1487,6 +1505,14 @@ if web is not None:
             return await super().prepare(request.clone(headers=headers))
 
 
+def recent_peer_bitrate(peer, now):
+    """Reuse the last nonzero sample for up to two stats intervals."""
+    key = "_last_bitrate_recv" if peer.get("direction") == "receive" else "_last_bitrate_sent"
+    if now - peer.get(key + "_time", 0) <= 6:
+        return peer.get(key, 0)
+    return 0
+
+
 class WebServer:
     def __init__(self, port, client):
         self.port = port
@@ -1515,43 +1541,63 @@ class WebServer:
     async def index(self, request):
         html = r"""
         <!DOCTYPE html>
-        <html>
+        <html lang="en">
         <head>
-            <title>Raspberry Ninja - Web Interface</title>
+            <title>Raspberry Ninja | Stream monitor</title>
+            <meta name="robots" content="noindex">
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <style>
+                * { box-sizing: border-box; }
                 body {
-                    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+                    font: 16px/1.45 system-ui, sans-serif;
                     margin: 0;
                     padding: 20px;
-                    background: #1a1a1a;
-                    color: #e0e0e0;
+                    background: #151719;
+                    color: #edf1f3;
                 }
-                .container {
-                    max-width: 1200px;
-                    margin: 0 auto;
-                }
-                h1 {
-                    color: #4CAF50;
+                .container { max-width: 1200px; margin: 0 auto; }
+                header, .controls, .log-tools, .player-tools {
                     display: flex;
                     align-items: center;
+                    flex-wrap: wrap;
                     gap: 10px;
                 }
+                header { justify-content: space-between; margin-bottom: 20px; }
+                h1, h2 { margin: 0; line-height: 1.25; }
+                h1 { font-size: 1.6rem; }
+                h2 { font-size: 1.15rem; margin: 26px 0 12px; }
+                h1 span { color: #71de98; }
+                a { color: #97d9ff; text-underline-offset: 3px; }
+                #statsError { color: #ffc378; }
                 .stats-grid {
                     display: grid;
-                    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-                    gap: 20px;
-                    margin: 20px 0;
+                    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+                    gap: 10px;
                 }
-                @media (max-width: 600px) {
-                    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-                    .stats-grid .stat-card { padding: 12px; min-width: 0; }
-                    .stats-grid .stat-value { font-size: 1.2em; overflow-wrap: anywhere; }
-                    #hlsStreams .stat-card { grid-column: 1 / -1 !important; }
-                    .controls { display: flex; flex-wrap: wrap; gap: 8px; }
-                    .controls button { margin: 0; min-height: 44px; }
+                #hlsStreams { grid-template-columns: 1fr; }
+                .stream-row { display: flex; justify-content: space-between; gap: 10px; }
+                .stream-row > :last-child { flex-shrink: 0; text-align: right; }
+                .controls { margin-top: 16px; }
+                .log-tools { margin-bottom: 12px; }
+                .log-tools input { flex: 1 1 160px; }
+                input, select, button {
+                    min-width: 0;
+                    min-height: 40px;
+                    font: inherit;
+                    font-size: .95rem;
+                    padding: 8px 12px;
+                    color: inherit;
+                    background: #151719;
+                    border: 1px solid #545c64;
+                    border-radius: 6px;
                 }
+                button { background: #30353b; cursor: pointer; font-weight: 500; }
+                button:hover { background: #3d464f; border-color: #8b969f; }
+                button.primary { background: #71de98; border-color: #71de98; color: #102418; }
+                button.primary:hover { background: #91efb2; }
+                button:disabled { opacity: .6; cursor: not-allowed; }
+                :focus-visible { outline: 2px solid #97d9ff; outline-offset: 3px; }
                 .recording-section {
                     background: #3a2a2a;
                     border: 2px solid #ff4444;
@@ -1578,57 +1624,29 @@ class WebServer:
                     50% { opacity: 0.5; }
                     100% { opacity: 1; }
                 }
-                .stat-card {
-                    background: #2a2a2a;
-                    padding: 20px;
+                .stat-card, .logs, .quality-graph {
+                    min-width: 0;
+                    background: #22262a;
+                    border: 1px solid #343b42;
                     border-radius: 8px;
-                    border: 1px solid #333;
+                    padding: 14px 16px;
                 }
-                .stat-label {
-                    color: #888;
-                    font-size: 0.9em;
-                    margin-bottom: 5px;
-                }
+                .stat-card, .recording-section, .modal-content, .log-entry { overflow-wrap: anywhere; }
+                .stat-label { color: #b8c2cb; font-size: .8rem; letter-spacing: .03em; }
                 .stat-value {
-                    font-size: 1.8em;
-                    font-weight: bold;
-                    color: #4CAF50;
+                    font: 600 1.25rem/1.35 system-ui, sans-serif;
+                    font-variant-numeric: tabular-nums;
+                    margin-top: 4px;
                 }
                 .logs {
-                    background: #2a2a2a;
-                    border: 1px solid #333;
-                    border-radius: 8px;
-                    padding: 20px;
                     height: 400px;
                     overflow-y: auto;
-                    font-family: 'Consolas', 'Monaco', monospace;
-                    font-size: 0.9em;
+                    font: .9rem/1.5 Consolas, Monaco, monospace;
                 }
-                .log-entry {
-                    margin: 2px 0;
-                    padding: 2px 0;
-                }
-                .controls {
-                    margin: 20px 0;
-                    display: flex;
-                    gap: 10px;
-                }
-                button {
-                    background: #4CAF50;
-                    color: white;
-                    border: none;
-                    padding: 10px 20px;
-                    border-radius: 4px;
-                    cursor: pointer;
-                    font-size: 1em;
-                }
-                button:hover {
-                    background: #45a049;
-                }
-                button:disabled {
-                    background: #666;
-                    cursor: not-allowed;
-                }
+                .log-entry { padding: 2px 0; white-space: pre-wrap; }
+                .log-entry[data-level="error"] { color: #ffa7a0; }
+                .log-entry[data-level="warning"] { color: #ffcb77; }
+                .log-entry[data-level="success"] { color: #71de98; }
                 .status {
                     display: inline-block;
                     width: 10px;
@@ -1638,18 +1656,21 @@ class WebServer:
                 }
                 .status.connected { background: #4CAF50; }
                 .status.disconnected { background: #f44336; }
-                .quality-graph {
-                    background: #2a2a2a;
-                    border: 1px solid #333;
-                    border-radius: 8px;
-                    padding: 20px;
-                    margin: 20px 0;
-                    height: 200px;
-                    position: relative;
-                }
-                .graph-canvas {
-                    width: 100%;
-                    height: 100%;
+                .quality-graph { height: 176px; padding: 12px; }
+                .graph-canvas { width: 100%; height: 100%; display: block; }
+                @media (max-width: 600px) {
+                    body { padding: 12px; }
+                    h1 { font-size: 1.3rem; }
+                    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+                    .stat-card, .recording-section { padding: 10px; }
+                    .stat-value { font-size: 1.05rem; }
+                    .stat-label { font-size: .75rem; }
+                    .controls, .log-tools { gap: 8px; }
+                    .controls button, .log-tools button { flex: 1 1 auto; }
+                    button, input, select { min-height: 44px; font-size: 1rem; }
+                    .stream-row { flex-direction: column; }
+                    .stream-row > :last-child { display: flex; align-items: center; justify-content: space-between; }
+                    .log-tools input { flex-basis: 100%; }
                 }
                 .modal {
                     display: none;
@@ -1675,6 +1696,9 @@ class WebServer:
                 .modal-close {
                     color: #aaa;
                     float: right;
+                    background: transparent;
+                    border: 0;
+                    line-height: 1;
                     font-size: 28px;
                     font-weight: bold;
                     cursor: pointer;
@@ -1693,7 +1717,11 @@ class WebServer:
         </head>
         <body>
             <div class="container">
-                <h1>Raspberry Ninja Web Interface</h1>
+                <header>
+                    <h1><span>Raspberry Ninja</span> / Stream monitor</h1>
+                    <a href="https://github.com/steveseguin/raspberry_ninja/blob/main/docs/troubleshooting.md" target="_blank" rel="noreferrer">Troubleshooting</a>
+                </header>
+                <p id="statsError" role="status" hidden>Stats unavailable. Retrying...</p>
                 
                 <div class="stats-grid" id="stats">
                     <div class="stat-card">
@@ -1703,35 +1731,18 @@ class WebServer:
                 </div>
                 
                 <div class="controls">
-                    <button onclick="showRecordingInfo()">Recording Info</button>
-                    <button onclick="adjustBitrate()">Adjust Bitrate</button>
-                    <button onclick="showDevices()">Show Devices</button>
-                    <button onclick="showPipeline()">Show Pipeline</button>
-                    <button onclick="showICEStats()">ICE Stats</button>
-                    <button onclick="clearLogs()">Clear Logs</button>
-                    <button onclick="downloadLogs()">Download Logs</button>
+                    <button class="primary" onclick="adjustBitrate()">Adjust bitrate</button>
+                    <button onclick="showRecordingInfo()">Recording info</button>
+                    <button onclick="showDevices()">Devices</button>
+                    <button onclick="showPipeline()">Pipeline</button>
+                    <button onclick="showICEStats()">ICE stats</button>
                 </div>
-                
-                <div style="margin: 20px 0;">
-                    <label style="margin-right: 10px;">Filter logs:</label>
-                    <input type="text" id="logFilter" placeholder="Type to filter logs..." 
-                           style="padding: 5px; background: #2a2a2a; border: 1px solid #444; color: #e0e0e0;"
-                           onkeyup="filterLogs()">
-                    <select id="logLevel" onchange="filterLogs()" 
-                            style="padding: 5px; background: #2a2a2a; border: 1px solid #444; color: #e0e0e0; margin-left: 10px;">
-                        <option value="all">All Levels</option>
-                        <option value="error">Errors</option>
-                        <option value="warning">Warnings</option>
-                        <option value="info">Info</option>
-                        <option value="success">Success</option>
-                    </select>
-                </div>
-                
-                <h2>Connection Quality</h2>
+
+                <h2>Bitrate</h2>
                 <div class="quality-graph">
-                    <canvas id="qualityGraph" class="graph-canvas"></canvas>
+                    <canvas id="qualityGraph" class="graph-canvas" aria-label="Bitrate over the last two minutes in kbps"></canvas>
                 </div>
-                
+
                 <h2>System Resources</h2>
                 <div class="stats-grid" id="systemStats">
                     <div class="stat-card">
@@ -1748,32 +1759,46 @@ class WebServer:
                 
                 <div id="modalContainer"></div>
                 
-                <h2>HLS Player</h2>
                 <div id="hlsPlayerSection" style="display: none; margin: 20px 0;">
-                    <video id="hlsVideo" controls style="width: 100%; max-width: 800px; background: #000;"></video>
-                    <div style="margin-top: 10px;">
-                        <button onclick="closeHLSPlayer()" style="background: #f44336;">Close Player</button>
-                        <button onclick="toggleHLSDebug()" style="background: #2196F3; margin-left: 10px;">Toggle Debug</button>
-                        <span id="hlsPlayerStatus" style="margin-left: 20px;"></span>
+                    <h2>HLS Player</h2>
+                    <video id="hlsVideo" controls playsinline style="width: 100%; max-width: 800px; background: #000;"></video>
+                    <div class="player-tools">
+                        <button onclick="closeHLSPlayer()">Close player</button>
+                        <button id="saveFrame" onclick="saveHLSFrame()" disabled>Save frame</button>
+                        <button id="hlsDebug" onclick="toggleHLSDebug()">Toggle debug</button>
+                        <span id="hlsPlayerStatus" role="status"></span>
                     </div>
-                    <div style="margin-top: 15px; padding: 10px; background: #2a2a2a; border-radius: 4px;">
-                        <div style="font-size: 0.9em; color: #888; margin-bottom: 5px;">HLS Manifest URL (for OBS, VLC, etc.):</div>
-                        <div style="display: flex; align-items: center; gap: 10px;">
-                            <input id="hlsManifestUrl" type="text" readonly style="flex: 1; padding: 8px; background: #1a1a1a; border: 1px solid #444; color: #e0e0e0; font-family: monospace; font-size: 0.9em;">
-                            <button onclick="copyHLSUrl()" style="padding: 8px 15px; background: #4CAF50;">Copy URL</button>
+                    <div style="margin-top: 15px;">
+                        <label for="hlsManifestUrl">Playlist URL</label>
+                        <div class="player-tools">
+                            <input id="hlsManifestUrl" type="text" readonly style="flex: 1;">
+                            <button onclick="copyHLSUrl()">Copy URL</button>
                         </div>
-                        <div id="copyStatus" style="margin-top: 5px; font-size: 0.8em; color: #4CAF50; display: none;">✓ Copied to clipboard!</div>
+                        <div id="copyStatus" role="status" style="color: #71de98; display: none;">Copied to clipboard</div>
                     </div>
                 </div>
-                
-                <h2>Live Logs</h2>
-                <div class="logs" id="logs"></div>
+
+                <h2>Live logs</h2>
+                <div class="log-tools">
+                    <input type="search" id="logFilter" aria-label="Filter logs" placeholder="Filter logs" oninput="filterLogs()">
+                    <select id="logLevel" aria-label="Log level" onchange="filterLogs()">
+                        <option value="all">All levels</option>
+                        <option value="error">Errors</option>
+                        <option value="warning">Warnings</option>
+                        <option value="info">Info</option>
+                        <option value="success">Success</option>
+                    </select>
+                    <button onclick="downloadLogs()">Download logs</button>
+                    <button onclick="clearLogs()">Clear logs</button>
+                </div>
+                <div class="logs" id="logs" tabindex="0" aria-label="Live logs"></div>
             </div>
-            
+
             <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
             <script>
                 let ws;
                 let hls;
+                let playback = 0;
 
                 function escapeHTML(value) {
                     const text = document.createElement('span');
@@ -1787,6 +1812,21 @@ class WebServer:
                     const status = document.getElementById('hlsPlayerStatus');
                     const manifestInput = document.getElementById('hlsManifestUrl');
                     
+                    closeHLSPlayer();
+                    const current = playback;
+                    status.textContent = 'Loading playlist...';
+                    const beginPlayback = () => {
+                        if (current !== playback) return;
+                        video.play().catch(() => {
+                            if (current === playback && !video.error) status.textContent = 'Use the video Play button to start.';
+                        });
+                    };
+                    video.onloadeddata = video.onresize = () => {
+                        document.getElementById('saveFrame').disabled = !video.videoWidth;
+                    };
+                    video.onplaying = () => { status.textContent = 'Playing'; };
+                    video.onended = () => { status.textContent = 'Playback finished.'; };
+
                     // Generate full URL
                     const fullUrl = window.location.protocol + '//' + window.location.host + url;
                     manifestInput.value = fullUrl;
@@ -1797,11 +1837,9 @@ class WebServer:
                     playerSection.style.display = 'block';
                     playerSection.scrollIntoView({ behavior: 'smooth' });
                     
-                    if (hls) {
-                        hls.destroy();
-                    }
-                    
-                    if (Hls.isSupported()) {
+                    const useLibrary = window.Hls && Hls.isSupported();
+                    document.getElementById('hlsDebug').hidden = !useLibrary;
+                    if (useLibrary) {
                         hls = new Hls({
                             debug: true,  // Enable debug logging to console
                             enableWorker: true,
@@ -1816,9 +1854,6 @@ class WebServer:
                             startLevel: -1,                  // Auto select quality
                             startFragPrefetch: true          // Prefetch next fragment
                         });
-                        
-                        hls.loadSource(fullUrl);
-                        hls.attachMedia(video);
                         
                         hls.on(Hls.Events.MEDIA_ATTACHED, function () {
                             status.textContent = 'Loading stream...';
@@ -1835,15 +1870,8 @@ class WebServer:
                             console.log('HLS: Manifest loaded, details:', data);
                         });
                         
-                        hls.on(Hls.Events.MANIFEST_PARSED, function (event, data) {
-                            status.textContent = 'Stream loaded, playing...';
-                            console.log('HLS: Manifest parsed, levels:', data);
-                            video.play().catch(e => {
-                                status.textContent = 'Click video to play (autoplay blocked)';
-                                console.log('Autoplay failed:', e);
-                            });
-                        });
-                        
+                        hls.on(Hls.Events.MANIFEST_PARSED, beginPlayback);
+
                         hls.on(Hls.Events.LEVEL_LOADED, function (event, data) {
                             console.log('HLS: Level loaded, details:', data);
                         });
@@ -1853,6 +1881,7 @@ class WebServer:
                         });
                         
                         hls.on(Hls.Events.ERROR, function (event, data) {
+                            if (current !== playback) return;
                             console.error('HLS Error:', data);
                             if (data.fatal) {
                                 switch(data.type) {
@@ -1870,6 +1899,7 @@ class WebServer:
                                         status.textContent = 'Error: ' + data.details;
                                         console.error('Fatal error, cannot recover');
                                         hls.destroy();
+                                        hls = null;
                                         break;
                                 }
                             } else {
@@ -1883,19 +1913,42 @@ class WebServer:
                                 }
                             }
                         });
+                        hls.loadSource(fullUrl);
+                        hls.attachMedia(video);
                     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-                        // Native HLS support (Safari)
+                        video.onerror = () => { status.textContent = 'Could not play this playlist. Check the URL and media format.'; };
                         video.src = fullUrl;
-                        video.addEventListener('loadedmetadata', function() {
-                            video.play().catch(e => {
-                                status.textContent = 'Click video to play';
-                            });
-                        });
+                        beginPlayback();
                     } else {
-                        status.textContent = 'HLS not supported in this browser';
+                        status.textContent = window.Hls
+                            ? 'This browser cannot play HLS. Open the playlist in VLC.'
+                            : 'The playback library could not load. Reload the page or open the playlist in VLC.';
                     }
                 }
-                
+
+                function saveHLSFrame() {
+                    const video = document.getElementById('hlsVideo');
+                    const status = document.getElementById('hlsPlayerStatus');
+                    if (video.readyState < 2 || !video.videoWidth) {
+                        status.textContent = 'Wait for a video frame before saving.';
+                        return;
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    const current = playback;
+                    try {
+                        canvas.getContext('2d').drawImage(video, 0, 0);
+                        canvas.toBlob(blob => {
+                            if (current !== playback) return;
+                            if (blob) downloadBlob(blob, 'raspberry-ninja-' + Date.now() + '.jpg');
+                            else status.textContent = 'Could not save this frame.';
+                        }, 'image/jpeg', 0.95);
+                    } catch (error) {
+                        status.textContent = 'Could not save this frame.';
+                    }
+                }
+
                 function copyHLSUrl() {
                     const manifestInput = document.getElementById('hlsManifestUrl');
                     const copyStatus = document.getElementById('copyStatus');
@@ -1904,7 +1957,7 @@ class WebServer:
                     manifestInput.setSelectionRange(0, 99999); // For mobile devices
                     
                     try {
-                        document.execCommand('copy');
+                        if (!document.execCommand('copy')) throw new Error('Copy failed');
                         copyStatus.style.display = 'block';
                         setTimeout(() => {
                             copyStatus.style.display = 'none';
@@ -1939,13 +1992,18 @@ class WebServer:
                     const playerSection = document.getElementById('hlsPlayerSection');
                     const video = document.getElementById('hlsVideo');
                     
+                    playback++;
+                    video.onplaying = video.onended = video.onerror = null;
+                    video.onloadeddata = video.onresize = null;
+                    document.getElementById('saveFrame').disabled = true;
                     if (hls) {
                         hls.destroy();
                         hls = null;
                     }
                     
                     video.pause();
-                    video.src = '';
+                    video.removeAttribute('src');
+                    video.load();
                     playerSection.style.display = 'none';
                 }
                 
@@ -1961,14 +2019,21 @@ class WebServer:
                 }
                 
                 function connectWebSocket() {
-                    ws = new WebSocket((window.location.protocol === 'https:' ? 'wss://' : 'ws://') + window.location.host + '/ws');
+                    try {
+                        const protocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+                        ws = new WebSocket(protocol + window.location.host + '/ws?watch=logs');
+                    } catch (error) {
+                        return; // HTTP polling is still available.
+                    }
                     
                     ws.onmessage = (event) => {
                         const data = JSON.parse(event.data);
-                        if (data.type === 'stats') {
+                        if (data.type === 'logs' && data.cursor !== logCursor) {
+                            fetchLogs();
+                        } else if (data.type === 'stats') {
                             updateStats(data.stats);
                         } else if (data.type === 'log') {
-                            addLog(data.message);
+                            appendLogs([data.message]);
                         }
                     };
                     
@@ -1978,15 +2043,25 @@ class WebServer:
                 }
                 
                 async function fetchStats() {
+                    const errorLabel = document.getElementById('statsError');
                     try {
-                        const response = await fetch('/api/stats');
+                        const response = await fetch('/api/stats', {cache: 'no-store'});
+                        if (!response.ok) throw new Error('HTTP ' + response.status);
                         const stats = await response.json();
                         updateStats(stats);
+                        errorLabel.hidden = true;
+                        const rate = parseInt(stats.current_bitrate, 10);
+                        if (Number.isFinite(rate)) {
+                            qualityHistory.bitrate.push(rate);
+                            qualityHistory.timestamps.push(Date.now());
+                            updateQualityGraph();
+                        }
                     } catch (error) {
+                        errorLabel.hidden = false;
                         console.error('Failed to fetch stats:', error);
                     }
                 }
-                
+
                 let logCursor = 0;
                 let fetchingLogs = false;
                 async function fetchLogs() {
@@ -1996,7 +2071,7 @@ class WebServer:
                         const response = await fetch('/api/logs?after=' + logCursor, {cache: 'no-store'});
                         if (!response.ok) throw new Error('HTTP ' + response.status);
                         const batch = await response.json();
-                        batch.logs.forEach(addLog);
+                        if (batch.logs.length) appendLogs(batch.logs);
                         logCursor = batch.cursor;
                     } catch (error) {
                         console.error('Failed to fetch logs:', error);
@@ -2022,22 +2097,28 @@ class WebServer:
                             displayValue = '<span class="status ' + statusClass + '"></span>' + escapeHTML(value);
                         }
                         
+                        let label = key.replace(/_/g, ' ').toUpperCase();
+                        if (stats.view) {
+                            if (key === 'stream_id') label = 'LOCAL ID';
+                            if (key === 'view') label = 'VIEWING';
+                            if (key === 'viewers') label = 'PEERS';
+                        }
                         return '<div class="stat-card">' +
-                            '<div class="stat-label">' + escapeHTML(key.replace(/_/g, ' ').toUpperCase()) + '</div>' +
+                            '<div class="stat-label">' + escapeHTML(label) + '</div>' +
                             '<div class="stat-value">' + displayValue + '</div>' +
                             '</div>';
                     }).join('');
                     
                     // Add viewer details if any
                     if (viewerDetails && viewerDetails.length > 0) {
-                        html += '<div class="stat-card" style="grid-column: span 2;">' +
-                            '<div class="stat-label">VIEWER DETAILS</div>' +
+                        html += '<div class="stat-card" style="grid-column: 1 / -1;">' +
+                            '<div class="stat-label">' + (stats.view ? 'PEER' : 'VIEWER') + ' DETAILS</div>' +
                             '<div style="font-size: 0.9em; margin-top: 10px;">' +
                             viewerDetails.map(v => 
                                 '<div style="margin: 5px 0;">' +
-                                'Viewer ' + escapeHTML(v.id) + ': ' +
-                                (v.has_data_channel ? 'YES' : 'NO') + ' Data Channel | ' +
-                                'Ping: ' + escapeHTML(v.ping) +
+                                escapeHTML(v.id) + ' | Data channel ' +
+                                (v.has_data_channel ? 'connected' : 'unavailable') +
+                                ' | Unanswered pings: ' + escapeHTML(v.ping) +
                                 '</div>'
                             ).join('') +
                             '</div></div>';
@@ -2045,7 +2126,6 @@ class WebServer:
                     
                     // Add recording information if available
                     if (recordingInfo && recordingInfo.enabled) {
-                        html += '</div>'; // Close stats-grid
                         html += '<div class="recording-section">' +
                             '<div class="recording-header">' +
                             '<div class="recording-indicator"></div>' +
@@ -2082,7 +2162,6 @@ class WebServer:
                             html += '</div></div>';
                         }
                         html += '</div>'; // Close recording section
-                        html += '<div class="stats-grid">'; // Reopen stats-grid for consistency
                     }
                     
                     statsDiv.innerHTML = html;
@@ -2090,49 +2169,38 @@ class WebServer:
                 
                 let allLogs = [];
                 
-                function addLog(message) {
-                    const logsDiv = document.getElementById('logs');
-                    const logEntry = document.createElement('div');
-                    logEntry.className = 'log-entry';
-                    logEntry.textContent = message;
-                    logEntry.setAttribute('data-raw', message);
-                    
-                    // Detect log level
-                    if (message.includes('Error') || message.includes('error') || message.includes('Failed')) {
-                        logEntry.setAttribute('data-level', 'error');
-                    } else if (message.includes('Warning') || message.includes('warning')) {
-                        logEntry.setAttribute('data-level', 'warning');
-                    } else if (message.includes('success') || message.includes('Success')) {
-                        logEntry.setAttribute('data-level', 'success');
-                    } else {
-                        logEntry.setAttribute('data-level', 'info');
+                function appendLogs(messages) {
+                    const logs = document.getElementById('logs');
+                    const follow = logs.scrollHeight - logs.scrollTop - logs.clientHeight < 4;
+                    const fragment = document.createDocumentFragment();
+                    for (const message of messages) {
+                        const entry = document.createElement('div');
+                        entry.className = 'log-entry';
+                        entry.textContent = message;
+                        entry.dataset.level = /error|failed/i.test(message) ? 'error'
+                            : /warn/i.test(message) ? 'warning'
+                            : /success/i.test(message) ? 'success' : 'info';
+                        fragment.appendChild(entry);
+                        allLogs.push(message);
                     }
-                    
-                    logsDiv.appendChild(logEntry);
-                    logsDiv.scrollTop = logsDiv.scrollHeight;
-                    
-                    // Store in allLogs array
-                    allLogs.push(message);
-                    
-                    // Keep only last 1000 logs
-                    while (logsDiv.children.length > 1000) {
-                        logsDiv.removeChild(logsDiv.firstChild);
+                    filterLogs(fragment);
+                    logs.appendChild(fragment);
+                    while (allLogs.length > 1000) {
+                        logs.firstChild.remove();
                         allLogs.shift();
                     }
-                    
-                    // Apply current filter
-                    filterLogs();
+                    if (follow) logs.scrollTop = logs.scrollHeight;
                 }
-                
+
                 function clearLogs() {
                     document.getElementById('logs').innerHTML = '';
                     allLogs = [];
                 }
                 
-                function filterLogs() {
+                function filterLogs(root = document.getElementById('logs')) {
                     const filterText = document.getElementById('logFilter').value.toLowerCase();
                     const filterLevel = document.getElementById('logLevel').value;
-                    const logEntries = document.querySelectorAll('.log-entry');
+                    const logEntries = root.querySelectorAll('.log-entry');
                     
                     logEntries.forEach(entry => {
                         const text = entry.textContent.toLowerCase();
@@ -2150,7 +2218,10 @@ class WebServer:
                     const filename = 'raspberry-ninja-logs-' + timestamp + '.txt';
                     const content = allLogs.join('\n');
                     
-                    const blob = new Blob([content], { type: 'text/plain' });
+                    downloadBlob(new Blob([content], { type: 'text/plain' }), filename);
+                }
+
+                function downloadBlob(blob, filename) {
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
@@ -2201,72 +2272,66 @@ class WebServer:
                     }
                 }
                 
-                // Initial fetch and setup
-                fetchStats();
-                fetchLogs();
-                connectWebSocket();
-                
-                // Quality tracking
-                const qualityHistory = {
-                    bitrate: [],
-                    packetLoss: [],
-                    timestamps: []
-                };
-                const maxHistoryPoints = 60; // 2 minutes at 2-second intervals
-                
+                const qualityHistory = {bitrate: [], timestamps: []};
+                const historyMs = 120000;
+
                 function updateQualityGraph() {
                     const canvas = document.getElementById('qualityGraph');
+                    const width = canvas.clientWidth;
+                    const height = canvas.clientHeight;
+                    const scale = window.devicePixelRatio || 1;
+                    canvas.width = width * scale;
+                    canvas.height = height * scale;
                     const ctx = canvas.getContext('2d');
-                    const width = canvas.width = canvas.offsetWidth;
-                    const height = canvas.height = canvas.offsetHeight;
-                    
-                    // Clear canvas
-                    ctx.fillStyle = '#1a1a1a';
-                    ctx.fillRect(0, 0, width, height);
-                    
-                    if (qualityHistory.bitrate.length < 2) return;
-                    
-                    // Draw grid
-                    ctx.strokeStyle = '#333';
-                    ctx.lineWidth = 1;
+                    ctx.scale(scale, scale);
+
+                    const {bitrate, timestamps} = qualityHistory;
+                    const start = Date.now() - historyMs;
+                    while (timestamps.length && timestamps[0] < start) {
+                        timestamps.shift();
+                        bitrate.shift();
+                    }
+                    const max = Math.max(...bitrate, 1);
+                    const top = 12, bottom = height - 26;
+                    ctx.font = '12px monospace';
+                    const left = ctx.measureText(max + ' kbps').width + 12;
+                    const right = width - 5;
+                    ctx.strokeStyle = '#424a52';
                     for (let i = 0; i <= 4; i++) {
-                        const y = (height / 4) * i;
+                        const y = top + (bottom - top) * i / 4;
                         ctx.beginPath();
-                        ctx.moveTo(0, y);
-                        ctx.lineTo(width, y);
+                        ctx.moveTo(left, y);
+                        ctx.lineTo(right, y);
                         ctx.stroke();
                     }
-                    
-                    // Draw bitrate line
-                    ctx.strokeStyle = '#4CAF50';
+                    ctx.fillStyle = '#b8c2cb';
+                    ctx.fillText(max + ' kbps', 0, top + 4);
+                    ctx.fillText('0 kbps', 0, bottom + 4);
+                    ctx.fillText('2 min ago', left, height - 3);
+                    ctx.fillText('now', right - 22, height - 3);
+
+                    ctx.strokeStyle = ctx.fillStyle = '#71de98';
                     ctx.lineWidth = 2;
                     ctx.beginPath();
-                    
-                    const maxBitrate = Math.max(...qualityHistory.bitrate, 1);
-                    qualityHistory.bitrate.forEach((bitrate, i) => {
-                        const x = (i / (maxHistoryPoints - 1)) * width;
-                        const y = height - (bitrate / maxBitrate) * height * 0.9;
-                        if (i === 0) ctx.moveTo(x, y);
+                    bitrate.forEach((rate, i) => {
+                        const x = left + (timestamps[i] - start) / historyMs * (right - left);
+                        const y = bottom - rate / max * (bottom - top);
+                        if (!i || timestamps[i] - timestamps[i - 1] > 5000) ctx.moveTo(x, y);
                         else ctx.lineTo(x, y);
+                        if (i === bitrate.length - 1) ctx.fillRect(x - 2, y - 2, 4, 4);
                     });
                     ctx.stroke();
-                    
-                    // Draw labels
-                    ctx.fillStyle = '#888';
-                    ctx.font = '12px monospace';
-                    ctx.fillText(maxBitrate + ' kbps', 5, 15);
-                    ctx.fillText('0 kbps', 5, height - 5);
-                    ctx.fillText('2 min ago', 5, height - 20);
-                    ctx.fillText('now', width - 30, height - 20);
                 }
-                
+
                 async function fetchSystemStats() {
                     try {
                         const response = await fetch('/api/system');
+                        if (!response.ok) throw new Error('HTTP ' + response.status);
                         const stats = await response.json();
-                        
-                        if (!stats.error) {
-                            const systemDiv = document.getElementById('systemStats');
+                        const systemDiv = document.getElementById('systemStats');
+                        if (stats.error) {
+                            systemDiv.textContent = stats.message || stats.error;
+                        } else {
                             systemDiv.innerHTML = Object.entries(stats).map(([key, value]) => 
                                 '<div class="stat-card">' +
                                 '<div class="stat-label">' + escapeHTML(key.replace(/_/g, ' ').toUpperCase()) + '</div>' +
@@ -2275,22 +2340,20 @@ class WebServer:
                             ).join('');
                         }
                     } catch (error) {
-                        console.error('Failed to fetch system stats:', error);
+                        document.getElementById('systemStats').textContent = 'System stats unavailable. Retrying...';
                     }
                 }
                 
                 async function fetchHLSStreams() {
                     try {
                         const response = await fetch('/api/hls');
+                        if (!response.ok) throw new Error('HTTP ' + response.status);
                         const streams = await response.json();
                         
                         const hlsDiv = document.getElementById('hlsStreams');
                         
                         if (streams.length === 0) {
-                            hlsDiv.innerHTML = '<div class="stat-card" style="grid-column: span 3;">' +
-                                '<div class="stat-label">NO HLS STREAMS</div>' +
-                                '<div class="stat-value">No .m3u8 files found</div>' +
-                                '</div>';
+                            hlsDiv.innerHTML = '<div class="stat-label">No playlists found.</div>';
                             return;
                         }
                         
@@ -2312,19 +2375,19 @@ class WebServer:
                             
                             const modified = new Date(stream.modified * 1000).toLocaleString();
                             
-                            return '<div class="stat-card" style="grid-column: span 3; cursor: pointer;" data-hls-index="' + index + '">' +
-                                '<div style="display: flex; justify-content: space-between; align-items: center;">' +
+                            return '<div class="stat-card" style="cursor: pointer;" data-hls-index="' + index + '">' +
+                                '<div class="stream-row">' +
                                 '<div>' +
                                 '<div class="stat-label">Stream: ' + escapeHTML(stream.stream_id || 'Unknown') + ' | Room: ' + escapeHTML(stream.room || 'Unknown') + '</div>' +
                                 '<div class="stat-value" style="font-size: 0.9em;">' + escapeHTML(stream.filename) + '</div>' +
-                                '<div style="margin-top: 5px; font-size: 0.8em; color: #888;">' +
+                                '<div style="margin-top: 5px; font-size: 0.8em; color: #b8c2cb;">' +
                                 'Segments: ' + escapeHTML(stream.segment_count) + ' | Modified: ' + escapeHTML(modified) +
                                 '</div>' +
                                 '</div>' +
-                                '<div style="text-align: right;">' +
+                                '<div>' +
                                 status +
                                 '<div style="margin-top: 5px;">' +
-                                '<button type="button" style="padding: 5px 10px; font-size: 0.8em;">Play</button>' +
+                                '<button type="button" class="primary">Play</button>' +
                                 '</div>' +
                                 '</div>' +
                                 '</div>' +
@@ -2334,59 +2397,40 @@ class WebServer:
                             card.addEventListener('click', () => playHLSStream(streams[Number(card.dataset.hlsIndex)].url));
                         });
                     } catch (error) {
-                        console.error('Failed to fetch HLS streams:', error);
+                        document.getElementById('hlsStreams').textContent = 'Playlists unavailable. Retrying...';
                     }
                 }
                 
-                
-                // Update fetchStats to track quality
-                const originalFetchStats = fetchStats;
-                fetchStats = async function() {
-                    await originalFetchStats();
-                    
-                    // Extract bitrate from stats for graph
-                    try {
-                        const response = await fetch('/api/stats');
-                        const stats = await response.json();
-                        const bitrateMatch = String(stats.current_bitrate || '0').match(/(\d+)/);
-                        if (bitrateMatch) {
-                            const bitrate = parseInt(bitrateMatch[1]);
-                            qualityHistory.bitrate.push(bitrate);
-                            qualityHistory.timestamps.push(Date.now());
-                            
-                            // Trim old data
-                            if (qualityHistory.bitrate.length > maxHistoryPoints) {
-                                qualityHistory.bitrate.shift();
-                                qualityHistory.timestamps.shift();
-                            }
-                            
-                            updateQualityGraph();
-                        }
-                    } catch (error) {
-                        // Ignore errors
-                    }
-                };
                 
                 // Modal functions
                 function showModal(title, content) {
                     const modal = document.createElement('div');
                     modal.className = 'modal';
+                    modal.setAttribute('role', 'dialog');
+                    modal.setAttribute('aria-label', title);
+                    modal.setAttribute('aria-modal', 'true');
                     modal.style.display = 'block';
                     modal.innerHTML = '<div class="modal-content">' +
-                        '<span class="modal-close" onclick="this.parentElement.parentElement.remove()">&times;</span>' +
+                        '<button class="modal-close" aria-label="Close">&times;</button>' +
                         '<h2>' + escapeHTML(title) + '</h2>' +
                         content +
                         '</div>';
+                    const trigger = document.activeElement;
+                    const close = modal.querySelector('.modal-close');
+                    const dismiss = () => {
+                        modal.remove();
+                        trigger.focus();
+                    };
                     document.getElementById('modalContainer').appendChild(modal);
-                    
-                    // Close on outside click
-                    modal.onclick = function(event) {
-                        if (event.target === modal) {
-                            modal.remove();
-                        }
+                    close.onclick = dismiss;
+                    close.focus();
+                    modal.onclick = event => { if (event.target === modal) dismiss(); };
+                    modal.onkeydown = event => {
+                        if (event.key === 'Escape') dismiss();
+                        if (event.key === 'Tab') event.preventDefault();
                     };
                 }
-                
+
                 async function showDevices() {
                     try {
                         const response = await fetch('/api/devices');
@@ -2475,6 +2519,11 @@ class WebServer:
                     }
                 }
                 
+                window.addEventListener('resize', updateQualityGraph);
+                fetchStats();
+                fetchLogs();
+                connectWebSocket();
+
                 // Refresh stats every 2 seconds
                 setInterval(fetchStats, 2000);
                 setInterval(fetchLogs, 2000);
@@ -2489,24 +2538,10 @@ class WebServer:
         return web.Response(text=html, content_type='text/html')
     
     async def get_stats(self, request):
-        # Get real-time stats from the first connected client
-        current_bitrate = 0
-        packet_loss = 0.0
-        video_bytes = 0
-        audio_bytes = 0
-        
-        if self.client.clients:
-            # Get stats from the first connected client
-            for uuid, client_data in self.client.clients.items():
-                if '_last_bitrate_sent' in client_data:
-                    current_bitrate = client_data.get('_last_bitrate_sent', 0)
-                if '_last_packet_loss' in client_data:
-                    packet_loss = client_data.get('_last_packet_loss', 0.0)
-                if '_last_video_bytes' in client_data:
-                    video_bytes = client_data.get('_last_video_bytes', 0)
-                if '_last_audio_bytes' in client_data:
-                    audio_bytes = client_data.get('_last_audio_bytes', 0)
-                break  # Just get from first client
+        # Keep rate and loss tied to the same first peer in multiviewer mode.
+        peer = next(iter(self.client.clients.values()), {})
+        current_bitrate = recent_peer_bitrate(peer, time.time())
+        packet_loss = peer.get('_last_packet_loss', 0.0)
         
         stats = {
             'status': 'connected' if len(self.client.clients) > 0 else 'idle',
@@ -2522,6 +2557,9 @@ class WebServer:
             'audio': 'disabled' if self.client.noaudio else 'enabled',
             'video': 'disabled' if self.client.novideo else 'enabled'
         }
+        params = getattr(self.client, 'params', None)
+        if self.client.view and not getattr(params, 'whep', None):
+            stats['view'] = self.client.view
         
         # Enhanced recording information
         recording_info = {
@@ -2537,8 +2575,11 @@ class WebServer:
             recording_info['mode'] = 'room_recording'
             recording_info['room_name'] = self.client.room_name or 'N/A'
             recording_info['audio_enabled'] = not self.client.noaudio
-            # Note: Detailed subprocess tracking would require additional implementation
-            recording_info['note'] = 'Recording all streams in room to separate files'
+            recording_info['note'] = (
+                'Recording selected room streams to separate files'
+                if getattr(self.client, 'stream_filter', None)
+                else 'Recording all streams in room to separate files'
+            )
         elif self.client.record:
             recording_info['enabled'] = True
             recording_info['mode'] = 'single_stream'
@@ -2555,6 +2596,10 @@ class WebServer:
             stats['video_codec'] = 'VP8'
         elif self.client.av1:
             stats['video_codec'] = 'AV1'
+        elif getattr(params, 'h265', False):
+            stats['video_codec'] = 'H.265'
+        elif self.client.vp9:
+            stats['video_codec'] = 'VP9'
         else:
             stats['video_codec'] = 'Auto'
         
@@ -2645,11 +2690,9 @@ class WebServer:
                 timestamp = int(time.time())
                 filename = f"snapshot_{self.client.stream_id}_{timestamp}.jpg"
                 
-                # For now, return a message that this feature requires pipeline modification
-                # In a real implementation, we'd use a valve element and jpegenc
                 return web.json_response({
                     'status': 'info',
-                    'message': 'Snapshot feature coming soon!',
+                    'message': 'Use Save frame in the HLS player to download a JPEG.',
                     'filename': filename
                 })
             
@@ -2661,8 +2704,27 @@ class WebServer:
         ws = web.WebSocketResponse()
         await ws.prepare(request)
         
-        # TODO: Implement real-time updates via websocket
-        
+        # Notify the dashboard of new entries. The existing HTTP cursor handles
+        # log rotation, concurrent polling and reconnects without duplicate lines.
+        if request.query.get("watch") == "logs":
+            cursor = None
+            while not ws.closed:
+                with self.log_lock:
+                    latest = self.log_sequence
+                if latest != cursor:
+                    try:
+                        await ws.send_json({"type": "logs", "cursor": latest})
+                    except ConnectionError:
+                        break
+                    cursor = latest
+                try:
+                    message = await ws.receive(timeout=0.5)
+                except asyncio.TimeoutError:
+                    continue
+                if message.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
+                    break
+            return ws
+
         async for msg in ws:
             if msg.type == aiohttp.WSMsgType.TEXT:
                 # Handle incoming websocket messages
@@ -2786,10 +2848,21 @@ class WebServer:
     
     async def get_ice_stats(self, request):
         """Get ICE connection statistics"""
+        # Show the configured mode without exposing URLs containing credentials.
+        stun = 'Custom' if getattr(self.client, 'stun_server', None) else 'Default'
+        if getattr(self.client, 'no_stun', False):
+            stun = 'Disabled'
+        turn = getattr(self.client, 'turn_server', None)
+        if turn and turn.strip().lower() in ('0', 'false', 'off', 'none', 'null'):
+            turn = 'Disabled'
+        elif turn == 'auto' or (not turn and getattr(self.client, 'auto_turn', False)):
+            turn = 'Automatic'
+        elif turn:
+            turn = 'Custom'
         ice_stats = {
             'connections': [],
-            'stun_server': 'stun://stun.cloudflare.com:3478',
-            'turn_server': None
+            'stun_server': stun,
+            'turn_server': turn
         }
         
         for uuid, client_data in self.client.clients.items():
@@ -2869,15 +2942,17 @@ class WebServer:
             time_since_activity = time.time() - most_recent_activity
             
             # Determine status based on activity and completion
-            if time_since_activity < 10:  # Activity in last 10 seconds
+            if not stream_info['has_segments']:
+                stream_info['status'] = 'invalid'
+            elif stream_info['is_complete']:
+                stream_info['status'] = 'complete'
+            elif time_since_activity < 10:  # Activity in last 10 seconds
                 stream_info['status'] = 'recording'
-            elif time_since_activity < 60 and not stream_info['is_complete']:  # Activity in last minute and no ENDLIST
+            elif time_since_activity < 60:
                 stream_info['status'] = 'live'
-            elif not stream_info['is_complete'] and stream_info['has_segments']:
+            else:
                 # Has segments but no ENDLIST and no recent activity
                 stream_info['status'] = 'incomplete'
-            else:
-                stream_info['status'] = 'complete'
                 
             hls_streams.append(stream_info)
             
@@ -4615,12 +4690,30 @@ class WebRTCClient:
                 height = int(caps.get_structure(0).get_int("height").value)
                 width = int(caps.get_structure(0).get_int("width").value)
                 frame_data = buffer.extract_dup(0, buffer.get_size())
-                np_frame_data = np.frombuffer(frame_data, dtype=np.uint8).reshape(height, width, 3)
+                # BGR rows can have alignment padding (e.g. 854 pixels).
+                # Shared-memory readers expect tightly packed pixels.
+                stride = width * 3
+                offset = 0
+                if len(frame_data) != stride * height:
+                    try:
+                        gi.require_version('GstVideo', '1.0')
+                        from gi.repository import GstVideo
+                        meta = GstVideo.buffer_get_video_meta(buffer)
+                    except (ImportError, AttributeError, ValueError):
+                        meta = None
+                    if meta is not None:
+                        stride, offset = meta.stride[0], meta.offset[0]
+                    else:
+                        stride = (stride + 3) & ~3
+                        if len(frame_data) != stride * height:
+                            raise ValueError(f"Unsupported BGR buffer layout for {width}x{height}")
+                np_frame_data = np.ndarray((height, width, 3), dtype=np.uint8, buffer=frame_data,
+                                           offset=offset, strides=(stride, 3, 1))
                 print(np.shape(np_frame_data), np_frame_data[0,0,:])
 
                 frame_shape = (1080 * 1920 * 3)
                 frame_buffer = np.ndarray(frame_shape+5, dtype=np.uint8, buffer=self.shared_memory.buf)
-                frame_buffer[5:5+width*height*3] = np_frame_data.flatten(order='K') # K means order as how ordered in memory
+                frame_buffer[5:5+width*height*3].reshape(height, width, 3)[:] = np_frame_data
                 frame_buffer[0] = width//255
                 frame_buffer[1] = width%255
                 frame_buffer[2] = height//255
@@ -4708,6 +4801,7 @@ class WebRTCClient:
             self._active_hw_decoder_streams.clear()
 
     def _apply_capture_device_identity(self):
+        configure_srt_input(self.pipe, getattr(self, 'params', None))
         device = getattr(getattr(self, 'params', None), '_alsa_persistent_device', None)
         if not device:
             return
@@ -8832,6 +8926,49 @@ class WebRTCClient:
                 self._cleanup_multiviewer_client_elements(previous)
             return client
 
+    def write_midi(self, midi):
+        """Send a received MIDI message to the first available output."""
+        if not self.midi:
+            return
+        try:
+            if self.midiout is None:
+                self.midiout = self.params._rtmidi.MidiOut()
+            ports = self.midiout.get_ports()
+            index = next((i for i, name in enumerate(ports) if "Midi Through" not in name), None)
+            if ports != self.midiout_ports:
+                if self.midiout_ports:
+                    self.midiout.close_port()
+                self.midiout_ports = None
+                if index is not None:
+                    self.midiout.open_port(index)
+                self.midiout_ports = ports
+            if index is not None:
+                self.midiout.send_message(midi['d'])
+        except Exception as exc:
+            printwarn(get_exception_info(exc))
+
+    def read_midi(self, callback):
+        """Wait for a real input, including one plugged in after startup."""
+        try:
+            device = self.params._rtmidi.MidiIn()
+            previous = None
+            while not self._shutdown_requested:
+                ports = device.get_ports()
+                if ports != previous:
+                    if device.is_port_open():
+                        device.cancel_callback()
+                        device.close_port()
+                    for i, name in enumerate(ports):
+                        if "Midi Through" not in name:
+                            device.open_port(i)
+                            device.set_callback(callback, {"from": self.puuid} if self.puuid else {})
+                            break
+                    previous = ports
+                time.sleep(4 if device.is_port_open() else 0.5)
+            device.close_port()
+        except Exception as exc:
+            printwarn(get_exception_info(exc))
+
     async def createPeer(self, UUID):
 
         if UUID in self.clients:
@@ -9293,7 +9430,7 @@ class WebRTCClient:
                     self.handle_offer(msg['description'], client['UUID'])
             elif 'midi' in msg:
                 printin("midi msg")
-                vdo2midi(msg['midi'])
+                self.write_midi(msg['midi'])
             elif 'bitrate' in msg:
                 printin("bitrate msg")
                 if msg['bitrate']:
@@ -9304,81 +9441,17 @@ class WebRTCClient:
                 # Silently handle misc data channel messages
                 return
 
-        def vdo2midi(midi):
-            try:
-                if self.midiout == None:
-                    self.midiout = rtmidi.MidiOut()
-
-                new_out_port = self.midiout.get_ports() # a bit inefficient, but safe
-                if new_out_port != self.midiout_ports:
-                    print("New MIDI Out device(s) initializing...")
-                    self.midiout_ports = new_out_port
-                    try:
-                        self.midiout.close_port()
-                    except:
-                        pass
-
-                    for i in range(len(self.midiout_ports)):
-                        if "Midi Through" in self.midiout_ports[i]:
-                            continue
-                        break
-                    if i < len(self.midiout_ports):
-                        self.midiout.open_port(i)
-                        print(i) ## midi output device
-                    else:
-                        return ## no MIDI out found; skipping
-
-                self.midiout.send_message(midi['d'])
-            except Exception as E:
-                printwarn(get_exception_info(E))
-
         def sendMIDI(data, template):
-            if data:
-                 template['midi']['d'] = data[0]
-                 data = json.dumps(template)
-                 for client in self.clients:
-                      if self.clients[client]['send_channel']:
-                           try:
-                               self.clients[client]['send_channel'].emit('send-string', data)
-                           except:
-                               pass
-
-        def midi2vdo(midi):
-            in_ports = None
-            self.midiin = rtmidi.MidiIn()
-            while True:
-                in_ports_new = self.midiin.get_ports()
-                if in_ports_new != in_ports:
-                    in_ports = in_ports_new
-                    if self.midiin:
-                        print("New MIDI Input device(s) initializing...")
-                        try:
-                            self.midiin.close_port()
-                        except:
-                            pass
-                    while True:
-                        print(in_ports)
-                        for i in range(len(in_ports)):
-                            if "Midi Through" in in_ports[i]:
-                                continue
-                            break
-                        if i < len(in_ports):
-                            self.midiin.open_port(i)
-                            print(i) ## midi input device
-                            break
-                        else:
-                            time.sleep(0.5)
-                            in_ports = self.midiin.get_ports()
-
-                    template = {}
-                    template['midi'] = {}
-                    template['midi']['d'] = []
-                    if self.puuid:
-                        template['from'] = self.puuid
-                    self.midiin.cancel_callback()
-                    self.midiin.set_callback(sendMIDI, template)
-                else:
-                    time.sleep(4)
+            if not data:
+                return
+            message = json.dumps(dict(template, midi={'d': data[0]}))
+            for peer in list(self.clients.values()):
+                channel = peer.get('send_channel')
+                if channel:
+                    try:
+                        channel.emit('send-string', message)
+                    except Exception as exc:
+                        printwarn(get_exception_info(exc))
 
         def on_stats(promise, abin, data):
             if not self._client_is_current(client):
@@ -9587,10 +9660,7 @@ class WebRTCClient:
                 client[bitrate_cache_key] = bitrate_calc
                 client[bitrate_time_key] = current_time
             else:
-                cached_bitrate = client.get(bitrate_cache_key)
-                cached_time = client.get(bitrate_time_key, 0)
-                if cached_bitrate and (current_time - cached_time) <= 6:
-                    bitrate_calc = cached_bitrate
+                bitrate_calc = recent_peer_bitrate(client, current_time)
 
             client["_last_video_bytes"] = video_bytes_total
             client["_last_audio_bytes"] = audio_bytes_total
@@ -10412,11 +10482,9 @@ class WebRTCClient:
                     ('qa_tee_pad', atee, qa, qa_name)
                 )
 
-            if self.midi and (self.midi_thread == None):
-                self.midi_thread = threading.Thread(target=midi2vdo, args=(self.midi,), daemon=True)
+            if self.midi and self.midi_thread is None:
+                self.midi_thread = threading.Thread(target=self.read_midi, args=(sendMIDI,), daemon=True)
                 self.midi_thread.start()
-                print(self.midi_thread)
-                print("MIDI THREAD STARTED")
 
         if client.get('webrtc') and self.force_red:
             target_fec_type = GstWebRTC.WebRTCFECType.ULP_RED
@@ -13218,6 +13286,8 @@ class WHIPClient:
 
     def configure_ice(self, peer):
         from types import SimpleNamespace
+        if getattr(self.args, '_srt_input', None):
+            configure_srt_input(peer.get_parent(), self.args)
         stun, disabled = normalize_stun_server_option(self.args.stun_server)
         config = SimpleNamespace(stun_server=stun, no_stun=disabled,
             turn_server=self.args.turn_server, auto_turn=True, ice_transport_policy=self.args.ice_transport_policy)
@@ -13770,144 +13840,191 @@ def select_jpeg_decoder(args):
     return 'jpegdec'
 
 
+def configure_srt_input(pipe, args):
+    endpoint = getattr(args, '_srt_input', None)
+    if endpoint:
+        from srt_transport import configure_srt
+        configure_srt(pipe.get_by_name('srtin'), endpoint)
+
+
+def create_argument_parser():
+    parser = argparse.ArgumentParser(
+        usage='%(prog)s [options]',
+        description='Raspberry Ninja | Stream, receive or record live video and audio.',
+        epilog='Try %(prog)s --test --noaudio --width 640 --height 360 or %(prog)s --view STREAM_ID. See docs/README.md for setup and examples.',
+    )
+
+    group = parser.add_argument_group('Common options')
+    group.add_argument('--streamid', type=str, default=str(random.randint(1000000,9999999)), help='Name the stream you publish (default: random seven-digit ID)')
+    group.add_argument('--room', type=str, default=None, help='Join this VDO.Ninja room')
+    group.add_argument('--password', type=str, nargs='?', default="someEncryptionKey123", required=False, const='', help='Specify a custom password. If setting to false, password/encryption will be disabled.')
+    group.add_argument('--view',  type=str, help='Play a remote stream by ID')
+    group.add_argument('--test', action='store_true', help='Send a test pattern and test audio without capture devices')
+    group.add_argument('--noaudio', action='store_true', help='Disable audio')
+    group.add_argument('--novideo', action='store_true', help='Disable video')
+    group.add_argument('--multiviewer', action='store_true', help='Share one encoder among viewers. Each viewer uses additional bandwidth')
+    group.add_argument('--config', type=str, default=None, help='Load settings from a JSON file. Command-line options take precedence')
+    group.add_argument('--webserver', type=int, metavar='PORT', help='Enable web interface on specified port (e.g., --webserver 8080) for monitoring stats, logs, and controls.')
+    group.add_argument('--debug', action='store_true', help='Show GStreamer debug messages')
+
+    group = parser.add_argument_group('Video source and overlays')
+    group.add_argument('--v4l2', type=str, default=None, help='V4L2 device path such as /dev/video0 or /dev/v4l/by-id/...')
+    group.add_argument('--libcamera', action='store_true',  help='Use libcamera as the input source')
+    group.add_argument('--rpicam', action='store_true', help='Use the Raspberry Pi CSI camera via rpicamsrc. Often fastest with official Pi cameras on older Pi OS images; if unavailable, try --libcamera --rpi instead.')
+    group.add_argument('--hdmi', action='store_true', help='Find an HDMI capture dongle')
+    group.add_argument('--camlink', action='store_true', help='Find an Elgato Cam Link')
+    group.add_argument('--apple', type=str, action=None, help='Select Apple Video Foundation camera by device index (0,1,2,...) or case-insensitive name substring')
+    group.add_argument('--nvidiacsi', action='store_true', help='Capture from the NVIDIA CSI port')
+    group.add_argument('--z1', action='store_true', help='Decode and re-encode a Theta Z1 camera feed')
+    group.add_argument('--z1passthru', action='store_true', help='Pass through H.264 from a Theta Z1 camera')
+    group.add_argument('--filesrc', type=str, default=None,  help='Decode and re-encode video from a local media file')
+    group.add_argument('--filesrc2', type=str, default=None,  help='Pass through H.264 MP4 or use --vp8 or --vp9 for WebM video')
+    group.add_argument('--pipein', type=str, default=None, help='Read stdin as auto, raw, mpegts, h264, vp8 or vp9')
+    group.add_argument('--width', type=int, default=1920, help='Capture width in pixels (default: 1920)')
+    group.add_argument('--height', type=int, default=1080, help='Capture height in pixels (default: 1080)')
+    group.add_argument('--framerate', type=int, default=30, help='Capture rate in frames per second (default: 30)')
+    group.add_argument('--format', type=str, default=None, help='Camera format such as YUYV, I420, BGR, JPEG or H264')
+    group.add_argument('--iomode', type=int, default=2, help='Set the V4L2 capture I/O mode')
+    group.add_argument('--raw', action='store_true', help='Opens the V4L2 device with raw capabilities.')
+    group.add_argument('--bt601', action='store_true', help='Use BT.601 colorimetry and raw capture')
+    group.add_argument('--rotate', type=int, default=0, help='Rotates the camera in degrees; 0 (default), 90, 180, 270 are possible values.')
+    group.add_argument('--soft-jpeg', action='store_true', help='Force software JPEG decoding (bypass v4l2jpegdec) on Raspberry Pi')
+    group.add_argument('--timestamp', action='store_true', help='Show buffer timestamps on supported video encoders (takes priority over --clockstamp)')
+    group.add_argument('--clockstamp', action='store_true', help='Show the system clock on supported video encoders')
+    group.add_argument('--capture-timeout', type=float, default=30.0, help='Seconds without buffers from V4L2/ALSA/Pulse capture before exiting for supervised recovery (default 30s; 0 disables).')
+
+    group = parser.add_argument_group('Video encoding')
+    group.add_argument('--bitrate', type=int, default=2500, help='Video bitrate in kbps. Error correction can add overhead')
+    group.add_argument('--rpi', action='store_true', help='Use Raspberry Pi capture and encoding settings. Pi 5 uses software encoding')
+    group.add_argument('--nvidia', action='store_true', help='Prefer NVIDIA hardware where available')
+    group.add_argument('--h264', action='store_true', help='Prefer H.264 video')
+    group.add_argument('--x264', action='store_true', help='Prefer software H.264 with x264')
+    group.add_argument('--openh264', action='store_true', help='Prefer software H.264 with OpenH264')
+    group.add_argument('--omx', action='store_true', help='Try to use the OMX driver for encoding video; not recommended')
+    group.add_argument('--h265', action='store_true', help='Prefer H.265 (HEVC)')
+    group.add_argument('--hevc', action='store_true', help='Same as --h265')
+    group.add_argument('--x265', action='store_true', help='Prefer software H.265 with x265')
+    group.add_argument('--vp8', action='store_true', help='Prefer VP8 video')
+    group.add_argument('--vp9', action='store_true', help='Prefer VP9 video')
+    group.add_argument('--av1', action='store_true', help='Choose an available AV1 encoder')
+    group.add_argument('--aom', action='store_true', help='Use the AOM AV1 encoder')
+    group.add_argument('--rav1e', action='store_true', help='Use the rav1e AV1 encoder')
+    group.add_argument('--qsv', action='store_true', help='Use Intel Quick Sync AV1')
+
+    group = parser.add_argument_group('Audio')
+    group.add_argument('--alsa', type=str, default=None, help='ALSA capture name or persistent /dev/snd/by-id/ USB microphone path (PCM device 0).')
+    group.add_argument('--pulse', type=str, help='PulseAudio or PipeWire capture device')
+    group.add_argument('--audiobitrate', type=int, default=64, help='Audio bitrate in kbps (default: 64, RTMP uses a fixed AAC rate)')
+    group.add_argument('--vorbis', action='store_true', help='Encode audio with Vorbis instead of Opus')
+    group.add_argument('--zerolatency', action='store_true', help='Use low-latency, audio-only Opus')
+
+    group = parser.add_argument_group('Recording')
+    group.add_argument('--save', action='store_true', help='Save a local Matroska copy while publishing')
+    group.add_argument('--record',  type=str, help='Record a remote stream by ID')
+    group.add_argument('--record-room', action='store_true', help='Record all streams in a room to separate files. Requires --room parameter.')
+    group.add_argument('--record-streams', type=str, help='Comma-separated list of stream IDs to record from a room. Optional filter for --record-room.')
+    group.add_argument('--hls', action='store_true', help='Use HLS format for recording instead of WebM/MP4. Includes audio+video muxing and creates .m3u8 playlists.')
+    group.add_argument('--hls-splitmux', action='store_true', help='Use splitmuxsink for HLS recording (recommended) instead of hlssink.')
+    group.add_argument('--audio', action='store_true', help='Deprecated flag (audio recording is now enabled by default). Use --noaudio to disable audio recording.')
+
+    group = parser.add_argument_group('SRT and SRTLA')
+    group.add_argument('--srt', type=str, metavar='URL', help='Publish MPEG-TS to srt://HOST:PORT or listen at srt://:PORT')
+    group.add_argument('--srt-input', type=str, metavar='URL', help='Use H.264/AAC MPEG-TS over SRT as the source for WebRTC, WHIP or RTMP')
+    group.add_argument('--srtla', type=str, metavar='URL', help='Publish via srtla_send to srtla://HOST:PORT using --srtla-ips')
+    group.add_argument('--srtla-ips', type=str, metavar='FILE', help='SRTLA source addresses, one local IPv4 address per line')
+    group.add_argument('--srtla-local-port', type=int, metavar='PORT', help='UDP input port for srtla_send (default: automatic)')
+    group.add_argument('--srt-latency', type=int, metavar='MS', help='Minimum SRT latency in milliseconds, including SRTLA')
+    group.add_argument('--srt-streamid', type=str, metavar='ID', help='SRT caller stream ID, separate from the VDO.Ninja stream ID')
+    group.add_argument('--srt-passphrase', type=str, metavar='TEXT', help='SRT encryption passphrase (10 to 79 bytes)')
+
+    group = parser.add_argument_group('RTMP, WHIP and WHEP')
+    group.add_argument('--rtmp', type=str, default=None, help='Publish H.264 and AAC to an RTMP ingest URL')
+    group.add_argument('--whip', type=str, default=None, help='Publish to a WHIP endpoint URL')
+    group.add_argument('--whip-backend', choices=('python', 'whipsink'), default='python', help='WHIP signaling backend; python uses ordinary webrtcbin without Rust plugins (default)')
+    group.add_argument('--whip-token', default='', help='Bearer token for the WHIP endpoint')
+    group.add_argument('--whip-http-timeout', type=float, default=15, help='Timeout in seconds for each WHIP HTTP request (default: 15)')
+    group.add_argument('--whip-trickle', choices=('auto', 'on', 'off'), default='auto', help='Python WHIP: auto defers ICE candidates on GStreamer <1.20; falls back to a complete offer if PATCH is unsupported')
+    group.add_argument('--whep', '--whepplay', type=str, help='Receive directly from a WHEP URL, without VDO.Ninja signaling. Defaults to local playback; combine with --record NAME for recording.')
+    group.add_argument('--whep-token', type=str, default='', help='Bearer token for a direct --whep endpoint.')
+    group.add_argument('--nowhep', '--nomeshcast', action='store_true', help='Request P2P media instead of following advertised WHEP relays.')
+
+    group = parser.add_argument_group('Viewer and display')
+    group.add_argument('--stretch-display', action='store_true', help='Scale viewer output to fill the detected framebuffer/display when possible.')
+    group.add_argument('--splashscreen-idle', type=str, default=None, help='Path to an image displayed when the viewer is idle or no stream is active.')
+    group.add_argument('--splashscreen-connecting', type=str, default=None, help='Path to an image displayed while the viewer is connecting to a stream.')
+    group.add_argument('--disable-hw-decoder', action='store_true', help='Force software decoding for incoming streams even if hardware decoders are available.')
+    group.add_argument('--no-auto-retry', action='store_true', help='Viewer mode: disable automatic reconnect attempts when the remote peer disconnects.')
+    group.add_argument('--viewer-retry-initial', type=float, default=15.0, help='Viewer mode: seconds to wait before the first automatic reconnect attempt after a disconnect (default 15s).')
+    group.add_argument('--viewer-retry-short', type=float, default=45.0, help='Viewer mode: seconds to wait before the second reconnect attempt (default 45s).')
+    group.add_argument('--viewer-retry-long', type=float, default=180.0, help='Viewer mode: seconds to wait between subsequent reconnect attempts (default 180s).')
+    group.add_argument('--auto-view-buffer', action='store_true', help='Viewer mode: dynamically raise jitter buffer latency when packet loss is detected (opt-in).')
+    group.add_argument('--viewer-enable-fec', action='store_true', help='Enable experimental viewer-side ULPFEC recovery. This currently requires manual testing and may destabilize the viewer; disabled by default.')
+    group.add_argument('--force-h264-profile', type=str, default=None, help='Viewer: force a named H264 profile (baseline, constrained-baseline, main, high, high10, high422, high444) instead of mirroring the sender')
+    group.add_argument('--force-h264-profile-id', type=str, default=None, help='Viewer: force a custom H264 profile-level-id (hex, e.g. 42001f). Overrides --force-h264-profile.')
+
+    group = parser.add_argument_group('NDI, virtual camera and frame outputs')
+    group.add_argument('--ndiout',  type=str, help='VDO.Ninja to NDI output; requires the NDI Gstreamer plugin installed')
+    group.add_argument('--room-ndi', action='store_true', help='Relay all room streams to NDI as separate sources. Requires --room parameter. Uses direct mode by default (separate audio/video streams).')
+    group.add_argument('--ndi-combine', action='store_true', help='Use NDI combiner for audio/video muxing (WARNING: Known to freeze after ~1500 buffers). Default is direct mode with separate streams.')
+    group.add_argument('--v4l2sink', type=str, default=None, help='Viewer output to V4L2 device; requires --view STREAMID (accepts device index or path)')
+    group.add_argument('--v4l2sink-width', type=int, default=1280, help='V4L2 sink output width (default: 1280)')
+    group.add_argument('--v4l2sink-height', type=int, default=720, help='V4L2 sink output height (default: 720)')
+    group.add_argument('--v4l2sink-fps', type=int, default=30, help='V4L2 sink output framerate (default: 30)')
+    group.add_argument('--v4l2sink-format', type=str, default='YUY2', help='V4L2 sink output format (default: YUY2)')
+    group.add_argument('--v4l2sink-io-mode', type=int, default=0, help='V4L2 sink I/O mode (default: 0/auto; use 1 for rw)')
+    group.add_argument('--framebuffer', type=str, help='Receive a VDO.Ninja stream as raw BGR frames in shared memory; this is not an HDMI device selector')
+    group.add_argument('--socketout', type=str, help='Send frames from a stream ID to a local UDP socket')
+    group.add_argument('--socketport', type=str, default=12345, help='UDP port for --socketout (default: 12345)')
+    group.add_argument('--fdsink',  type=str, help='VDO.Ninja to the stdout pipe; common for piping data between command line processes')
+
+    group = parser.add_argument_group('Room alerts and peripherals')
+    group.add_argument('--room-monitor', action='store_true', help='Join a room in monitor-only mode (no play/publish). Useful for room-join alerts.')
+    group.add_argument('--join-webhook', type=str, help='POST room-join events as JSON to this webhook URL.')
+    group.add_argument('--join-postapi', type=str, help='POST room-join events using VDO.Ninja postapi format ({update:{...}}).')
+    group.add_argument('--join-notify-topic', type=str, help='Trigger VDO.Ninja notify API on room joins using this notify topic.')
+    group.add_argument('--join-notify-url', type=str, default='https://notify.vdo.ninja/', help='Base URL for notify-topic triggers (default: https://notify.vdo.ninja/).')
+    group.add_argument('--join-notify-timeout', type=float, default=5.0, help='Timeout in seconds for join notification HTTP calls.')
+    group.add_argument('--join-gpio-pin', type=int, help='Pulse this BOARD-mode GPIO pin when a room join event is detected (Raspberry Pi).')
+    group.add_argument('--join-gpio-pulse', type=float, default=0.4, help='GPIO pulse duration in seconds for --join-gpio-pin (default: 0.4s).')
+    group.add_argument('--join-gpio-active-low', action='store_true', help='Use active-low pulses for --join-gpio-pin.')
+    group.add_argument('--led', action='store_true', help='Enable GPIO pin 12 as an LED indicator light; for Raspberry Pi.')
+    group.add_argument('--midi', action='store_true', help='Transparent MIDI bridge mode; no video or audio.')
+
+    group = parser.add_argument_group('WebRTC latency and packet loss')
+    group.add_argument('--lowlatency', action='store_true', help='Enable low latency mode with leaky queues. May drop frames under load but reduces latency.')
+    group.add_argument('--buffer',  type=int, default=200, help='The jitter buffer latency in milliseconds; default is 200ms, minimum is 10ms. (gst +v1.18)')
+    group.add_argument('--peer-connect-timeout', type=float, default=60.0, help='Seconds allowed for a peer to connect before releasing it for reconnection (default 60s; 0 disables).')
+    group.add_argument('--noqos', action='store_true', help='Do not try to automatically reduce video bitrate if packet loss gets too high. The default will reduce the bitrate if needed.')
+    group.add_argument('--nored', action='store_true', help='Disable redundant video error correction. This reduces bandwidth at the cost of packet loss protection')
+    group.add_argument('--force-red', action='store_true', help='Force negotiation of RED/ULPFEC/RTX redundancy when supported by the remote peer (H264/VP8/AV1). Increases bandwidth but improves resilience to packet loss.')
+    group.add_argument('--force-rtx', action='store_true', help='Force-enable RTX retransmissions when supported by the local GStreamer build (verified with GStreamer 1.26+).')
+    group.add_argument('--publisher-fec-percentage', type=int, default=20, metavar='PCT', help='FEC overhead percentage to use for the built-in publisher RED/ULPFEC chain (0-100).')
+    group.add_argument('--publisher-red-distance', type=int, default=1, metavar='DIST', help='Number of prior RTP packets to embed as RED redundancy (minimum 1).')
+    group.add_argument('--publisher-red-pt', type=int, default=123, metavar='PT', help='Payload type ID reserved for RED when the publisher redundancy chain is enabled.')
+    group.add_argument('--publisher-fec-pt', type=int, default=125, metavar='PT', help='Payload type ID reserved for ULPFEC packets when the publisher redundancy chain is enabled.')
+
+    group = parser.add_argument_group('Signaling and connectivity')
+    group.add_argument('--server', type=str, default=None, help='Handshake server to use, eg: "wss://wss.vdo.ninja:443"')
+    group.add_argument('--hostname', type=str, default='https://vdo.ninja/', help='Website URL for self-hosted VDO.Ninja links')
+    group.add_argument('--puuid',  type=str, default=None, help='Specify a custom publisher UUID value; not required')
+    group.add_argument('--raw-password', action='store_true', help='Use legacy unescaped passwords for older Raspberry Ninja peers. Special characters may not match VDO.Ninja browsers.')
+    group.add_argument('--salt', type=str, default=None, help='Specify a custom salt for encryption. If not provided, will be derived from hostname (default: vdo.ninja)')
+    group.add_argument('--insecure-signaling', action='store_true', help='Allow unverified TLS and plaintext ws:// fallback for legacy/custom signaling servers. Unsafe; disabled by default.')
+    group.add_argument('--stun-server', type=str, help='STUN server URL (stun://hostname:port), or false to disable STUN')
+    group.add_argument('--turn-server', type=str, help='TURN URL (turn(s)://username:password@host:port), auto for VDO.Ninja discovery, or false to disable')
+    group.add_argument('--ice-transport-policy', type=str, choices=['all', 'relay'], default='all', help='ICE transport policy (all or relay)')
+
+    group = parser.add_argument_group('Custom GStreamer pipelines')
+    group.add_argument('--video-pipeline', type=str, default=None, help='Custom GStreamer video source pipeline')
+    group.add_argument('--audio-pipeline', type=str, default=None, help='Custom GStreamer audio source pipeline')
+    group.add_argument('--pipeline', type=str, help='A full custom pipeline')
+
+    return parser
+
+
 async def main():
-
     error = False
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--streamid', type=str, default=str(random.randint(1000000,9999999)), help='Stream ID of the peer to connect to')
-    parser.add_argument('--room', type=str, default=None, help='optional - Room name of the peer to join')
-    parser.add_argument('--rtmp', type=str, default=None, help='Use RTMP instead; pass the rtmp:// publishing address here to use')
-    parser.add_argument('--whip', type=str, default=None, help='Use WHIP output instead; pass the https://whip.publishing/address here to use')
-    parser.add_argument('--whip-backend', choices=('python', 'whipsink'), default='python', help='WHIP signaling backend; python uses ordinary webrtcbin without Rust plugins (default)')
-    parser.add_argument('--whip-token', default='', help='Bearer token for the WHIP endpoint')
-    parser.add_argument('--whip-http-timeout', type=float, default=15, help='Timeout in seconds for each WHIP HTTP request (default: 15)')
-    parser.add_argument('--whip-trickle', choices=('auto', 'on', 'off'), default='auto', help='Python WHIP: auto defers ICE candidates on GStreamer <1.20; falls back to a complete offer if PATCH is unsupported')
-    parser.add_argument('--bitrate', type=int, default=2500, help='Sets the video bitrate; kbps. If error correction (red) is on, the total bandwidth used may be up to 2X higher than the bitrate')
-    parser.add_argument('--audiobitrate', type=int, default=64, help='Sets the audio bitrate; kbps.')
-    parser.add_argument('--width', type=int, default=1920, help='Sets the video width. Make sure that your input supports it.')
-    parser.add_argument('--height', type=int, default=1080, help='Sets the video height. Make sure that your input supports it.')
-    parser.add_argument('--framerate', type=int, default=30, help='Sets the video framerate. Make sure that your input supports it.')
-    parser.add_argument('--server', type=str, default=None, help='Handshake server to use, eg: "wss://wss.vdo.ninja:443"')
-    parser.add_argument('--insecure-signaling', action='store_true', help='Allow unverified TLS and plaintext ws:// fallback for legacy/custom signaling servers. Unsafe; disabled by default.')
-    parser.add_argument('--puuid',  type=str, default=None, help='Specify a custom publisher UUID value; not required')
-    parser.add_argument('--test', action='store_true', help='Use test sources.')
-    parser.add_argument('--hdmi', action='store_true', help='Try to setup a HDMI dongle')
-    parser.add_argument('--camlink', action='store_true', help='Try to setup an Elgato Cam Link')
-    parser.add_argument('--z1', action='store_true', help='Try to setup a Theta Z1 360 camera')
-    parser.add_argument('--z1passthru', action='store_true', help='Try to setup a Theta Z1 360 camera, but do not transcode')
-    parser.add_argument('--apple', type=str, action=None, help='Select Apple Video Foundation camera by device index (0,1,2,...) or case-insensitive name substring')
-    parser.add_argument('--v4l2', type=str, default=None, help='Sets the V4L2 input device.')
-    parser.add_argument('--iomode', type=int, default=2, help='Sets a custom V4L2 I/O Mode')
-    parser.add_argument('--libcamera', action='store_true',  help='Use libcamera as the input source')
-    parser.add_argument('--rpicam', action='store_true', help='Use the Raspberry Pi CSI camera via rpicamsrc. Often fastest with official Pi cameras on older Pi OS images; if unavailable, try --libcamera --rpi instead.')
-    parser.add_argument('--format', type=str, default=None, help='The capture format type: YUYV, I420, BGR, or even JPEG/H264')
-    parser.add_argument('--rotate', type=int, default=0, help='Rotates the camera in degrees; 0 (default), 90, 180, 270 are possible values.')
-    parser.add_argument('--nvidiacsi', action='store_true', help='Sets the input to the nvidia csi port.')
-    parser.add_argument('--alsa', type=str, default=None, help='ALSA capture name or persistent /dev/snd/by-id/ USB microphone path (PCM device 0).')
-    parser.add_argument('--pulse', type=str, help='Use pulse audio (or pipewire) input.')
-    parser.add_argument('--zerolatency', action='store_true', help='A mode designed for the lowest audio output latency')
-    parser.add_argument('--lowlatency', action='store_true', help='Enable low latency mode with leaky queues. May drop frames under load but reduces latency.')
-    parser.add_argument('--raw', action='store_true', help='Opens the V4L2 device with raw capabilities.')
-    parser.add_argument('--bt601', action='store_true', help='Use colormetery bt601 mode; enables raw mode also')
-    parser.add_argument('--h264', action='store_true', help='Prioritize h264 over vp8')
-    parser.add_argument('--x264', action='store_true', help='Prioritizes x264 encoder over hardware encoder')
-    parser.add_argument('--openh264', action='store_true', help='Prioritizes OpenH264 encoder over hardware encoder')
-    parser.add_argument('--force-h264-profile', type=str, default=None, help='Viewer: force a named H264 profile (baseline, constrained-baseline, main, high, high10, high422, high444) instead of mirroring the sender')
-    parser.add_argument('--force-h264-profile-id', type=str, default=None, help='Viewer: force a custom H264 profile-level-id (hex, e.g. 42001f). Overrides --force-h264-profile.')
-    parser.add_argument('--vp8', action='store_true', help='Prioritizes vp8 codec over h264; software encoder')
-    parser.add_argument('--vp9', action='store_true', help='Prioritizes vp9 codec over h264; software encoder')
-    parser.add_argument('--aom', action='store_true', help='Prioritizes AV1-AOM codec; software encoder')
-    parser.add_argument('--av1', action='store_true', help='Auto selects an AV1 codec for encoding; hardware or software')
-    parser.add_argument('--rav1e', action='store_true', help='rav1e AV1 encoder used')
-    parser.add_argument('--qsv', action='store_true', help='Intel quicksync AV1 encoder used')
-    parser.add_argument('--omx', action='store_true', help='Try to use the OMX driver for encoding video; not recommended')
-    parser.add_argument('--vorbis', action='store_true', help='Try to use the OMX driver for encoding video; not recommended')
-    parser.add_argument('--nvidia', action='store_true', help='Creates a pipeline optimised for nvidia hardware.')
-    parser.add_argument('--rpi', action='store_true', help='Creates a pipeline optimised for raspberry pi hardware encoder. Note: RPi5 has no hardware encoder and will automatically fall back to software encoding (x264). With official Pi cameras on older images, --rpicam may perform better.')
-    parser.add_argument('--multiviewer', action='store_true', help='Allows for multiple viewers to watch a single encoded stream; will use more CPU and bandwidth.')
-    parser.add_argument('--webserver', type=int, metavar='PORT', help='Enable web interface on specified port (e.g., --webserver 8080) for monitoring stats, logs, and controls.')
-    parser.add_argument('--noqos', action='store_true', help='Do not try to automatically reduce video bitrate if packet loss gets too high. The default will reduce the bitrate if needed.')
-    parser.add_argument('--nored', action='store_true', help='Disable error correction redundency for transmitted video. This may reduce the bandwidth used by half, but it will be more sensitive to packet loss')
-    parser.add_argument('--force-red', action='store_true', help='Force negotiation of RED/ULPFEC/RTX redundancy when supported by the remote peer (H264/VP8/AV1). Increases bandwidth but improves resilience to packet loss.')
-    parser.add_argument('--publisher-fec-percentage', type=int, default=20, metavar='PCT', help='FEC overhead percentage to use for the built-in publisher RED/ULPFEC chain (0-100).')
-    parser.add_argument('--publisher-red-distance', type=int, default=1, metavar='DIST', help='Number of prior RTP packets to embed as RED redundancy (minimum 1).')
-    parser.add_argument('--publisher-red-pt', type=int, default=123, metavar='PT', help='Payload type ID reserved for RED when the publisher redundancy chain is enabled.')
-    parser.add_argument('--publisher-fec-pt', type=int, default=125, metavar='PT', help='Payload type ID reserved for ULPFEC packets when the publisher redundancy chain is enabled.')
-    parser.add_argument('--force-rtx', action='store_true', help='Force-enable RTX retransmissions when supported by the local GStreamer build (verified with GStreamer 1.26+).')
-    parser.add_argument('--novideo', action='store_true', help='Disables video input.')
-    parser.add_argument('--noaudio', action='store_true', help='Disables audio input.')
-    parser.add_argument('--led', action='store_true', help='Enable GPIO pin 12 as an LED indicator light; for Raspberry Pi.')
-    parser.add_argument('--pipeline', type=str, help='A full custom pipeline')
-    parser.add_argument('--record',  type=str, help='Specify a stream ID to record to disk. System will not publish a stream when enabled.')
-    parser.add_argument('--view',  type=str, help='Specify a stream ID to play out to the local display/audio.')
-    parser.add_argument('--nowhep', '--nomeshcast', action='store_true', help='Request P2P media instead of following advertised WHEP relays.')
-    parser.add_argument('--whep', '--whepplay', type=str, help='Receive directly from a WHEP URL, without VDO.Ninja signaling. Defaults to local playback; combine with --record NAME for recording.')
-    parser.add_argument('--whep-token', type=str, default='', help='Bearer token for a direct --whep endpoint.')
-    parser.add_argument('--no-auto-retry', action='store_true', help='Viewer mode: disable automatic reconnect attempts when the remote peer disconnects.')
-    parser.add_argument('--viewer-retry-initial', type=float, default=15.0, help='Viewer mode: seconds to wait before the first automatic reconnect attempt after a disconnect (default 15s).')
-    parser.add_argument('--peer-connect-timeout', type=float, default=60.0, help='Seconds allowed for a peer to connect before releasing it for reconnection (default 60s; 0 disables).')
-    parser.add_argument('--capture-timeout', type=float, default=30.0, help='Seconds without buffers from V4L2/ALSA/Pulse capture before exiting for supervised recovery (default 30s; 0 disables).')
-    parser.add_argument('--viewer-retry-short', type=float, default=45.0, help='Viewer mode: seconds to wait before the second reconnect attempt (default 45s).')
-    parser.add_argument('--viewer-retry-long', type=float, default=180.0, help='Viewer mode: seconds to wait between subsequent reconnect attempts (default 180s).')
-    parser.add_argument('--viewer-enable-fec', action='store_true', help='Enable experimental viewer-side ULPFEC recovery. This currently requires manual testing and may destabilize the viewer; disabled by default.')
-    parser.add_argument('--stretch-display', action='store_true', help='Scale viewer output to fill the detected framebuffer/display when possible.')
-    parser.add_argument('--splashscreen-idle', type=str, default=None, help='Path to an image displayed when the viewer is idle or no stream is active.')
-    parser.add_argument('--splashscreen-connecting', type=str, default=None, help='Path to an image displayed while the viewer is connecting to a stream.')
-    parser.add_argument('--disable-hw-decoder', action='store_true', help='Force software decoding for incoming streams even if hardware decoders are available.')
-    parser.add_argument('--save', action='store_true', help='Save a copy of the outbound stream to disk. Publish Live + Store the video.')
-    parser.add_argument('--record-room', action='store_true', help='Record all streams in a room to separate files. Requires --room parameter.')
-    parser.add_argument('--record-streams', type=str, help='Comma-separated list of stream IDs to record from a room. Optional filter for --record-room.')
-    parser.add_argument('--room-monitor', action='store_true', help='Join a room in monitor-only mode (no play/publish). Useful for room-join alerts.')
-    parser.add_argument('--join-webhook', type=str, help='POST room-join events as JSON to this webhook URL.')
-    parser.add_argument('--join-postapi', type=str, help='POST room-join events using VDO.Ninja postapi format ({update:{...}}).')
-    parser.add_argument('--join-notify-topic', type=str, help='Trigger VDO.Ninja notify API on room joins using this notify topic.')
-    parser.add_argument('--join-notify-url', type=str, default='https://notify.vdo.ninja/', help='Base URL for notify-topic triggers (default: https://notify.vdo.ninja/).')
-    parser.add_argument('--join-notify-timeout', type=float, default=5.0, help='Timeout in seconds for join notification HTTP calls.')
-    parser.add_argument('--join-gpio-pin', type=int, help='Pulse this BOARD-mode GPIO pin when a room join event is detected (Raspberry Pi).')
-    parser.add_argument('--join-gpio-pulse', type=float, default=0.4, help='GPIO pulse duration in seconds for --join-gpio-pin (default: 0.4s).')
-    parser.add_argument('--join-gpio-active-low', action='store_true', help='Use active-low pulses for --join-gpio-pin.')
-    parser.add_argument('--audio', action='store_true', help='Deprecated flag (audio recording is now enabled by default). Use --noaudio to disable audio recording.')
-    parser.add_argument('--hls', action='store_true', help='Use HLS format for recording instead of WebM/MP4. Includes audio+video muxing and creates .m3u8 playlists.')
-    parser.add_argument('--hls-splitmux', action='store_true', help='Use splitmuxsink for HLS recording (recommended) instead of hlssink.')
-    parser.add_argument('--room-ndi', action='store_true', help='Relay all room streams to NDI as separate sources. Requires --room parameter. Uses direct mode by default (separate audio/video streams).')
-    parser.add_argument('--ndi-combine', action='store_true', help='Use NDI combiner for audio/video muxing (WARNING: Known to freeze after ~1500 buffers). Default is direct mode with separate streams.')
-    parser.add_argument('--midi', action='store_true', help='Transparent MIDI bridge mode; no video or audio.')
-    parser.add_argument('--filesrc', type=str, default=None,  help='Provide a media file (local file location) as a source instead of physical device; it can be a transparent webm or whatever. It will be transcoded, which offers the best results.')
-    parser.add_argument('--filesrc2', type=str, default=None,  help='Provide a media file (local file location) as a source instead of physical device; it can be a transparent webm or whatever. It will not be transcoded, so be sure its encoded correctly. Specify if --vp8 or --vp9, else --h264 is assumed.')
-    parser.add_argument('--pipein', type=str, default=None, help='Pipe a media stream in as the input source. Pass `auto` for auto-decode,pass codec type for pass-thru (mpegts,h264,vp8,vp9), or use `raw`')
-    parser.add_argument('--ndiout',  type=str, help='VDO.Ninja to NDI output; requires the NDI Gstreamer plugin installed')
-    parser.add_argument('--fdsink',  type=str, help='VDO.Ninja to the stdout pipe; common for piping data between command line processes')
-    parser.add_argument('--framebuffer', type=str, help='Receive a VDO.Ninja stream as raw BGR frames in shared memory; this is not an HDMI device selector')
-    parser.add_argument('--v4l2sink', type=str, default=None, help='Viewer output to V4L2 device; requires --view STREAMID (accepts device index or path)')
-    parser.add_argument('--v4l2sink-width', type=int, default=1280, help='V4L2 sink output width (default: 1280)')
-    parser.add_argument('--v4l2sink-height', type=int, default=720, help='V4L2 sink output height (default: 720)')
-    parser.add_argument('--v4l2sink-fps', type=int, default=30, help='V4L2 sink output framerate (default: 30)')
-    parser.add_argument('--v4l2sink-format', type=str, default='YUY2', help='V4L2 sink output format (default: YUY2)')
-    parser.add_argument('--v4l2sink-io-mode', type=int, default=0, help='V4L2 sink I/O mode (default: 0/auto; use 1 for rw)')
-    parser.add_argument('--debug', action='store_true', help='Show added debug information from Gsteamer and other aspects of the app')
-    parser.add_argument('--buffer',  type=int, default=200, help='The jitter buffer latency in milliseconds; default is 200ms, minimum is 10ms. (gst +v1.18)')
-    parser.add_argument('--auto-view-buffer', action='store_true', help='Viewer mode: dynamically raise jitter buffer latency when packet loss is detected (opt-in).')
-    parser.add_argument('--password', type=str, nargs='?', default="someEncryptionKey123", required=False, const='', help='Specify a custom password. If setting to false, password/encryption will be disabled.')
-    parser.add_argument('--raw-password', action='store_true', help='Use legacy unescaped passwords for older Raspberry Ninja peers. Special characters may not match VDO.Ninja browsers.')
-    parser.add_argument('--salt', type=str, default=None, help='Specify a custom salt for encryption. If not provided, will be derived from hostname (default: vdo.ninja)')
-    parser.add_argument('--hostname', type=str, default='https://vdo.ninja/', help='Your URL for vdo.ninja, if self-hosting the website code')
-    parser.add_argument('--video-pipeline', type=str, default=None, help='Custom GStreamer video source pipeline')
-    parser.add_argument('--audio-pipeline', type=str, default=None, help='Custom GStreamer audio source pipeline')
-    parser.add_argument('--timestamp', action='store_true',  help='Add a timestamp to the video output, if possible')
-    parser.add_argument('--clockstamp', action='store_true',  help='Add a clock overlay to the video output, if possible')
-    parser.add_argument('--socketport', type=str, default=12345, help='Output video frames to a socket; specify the port number')
-    parser.add_argument('--socketout', type=str, help='Output video frames to a socket; specify the stream ID')
-    parser.add_argument('--stun-server', type=str, help='STUN server URL (stun://hostname:port), or false to disable STUN')
-    parser.add_argument('--turn-server', type=str, help='TURN URL (turn(s)://username:password@host:port), auto for VDO.Ninja discovery, or false to disable')
-    parser.add_argument('--ice-transport-policy', type=str, choices=['all', 'relay'], default='all', help='ICE transport policy (all or relay)')
-    parser.add_argument('--h265', action='store_true', help='Prioritize h265/hevc encoding over h264')
-    parser.add_argument('--hevc', action='store_true', help='Prioritize h265/hevc encoding over h264 (same as --h265)')
-    parser.add_argument('--x265', action='store_true', help='Prioritizes x265 software encoder over hardware encoders')
-    parser.add_argument('--config', type=str, default=None, help='Path to JSON configuration file')
-
-
-    parser.add_argument('--soft-jpeg', action='store_true', help='Force software JPEG decoding (bypass v4l2jpegdec) on Raspberry Pi')
-    
+    parser = create_argument_parser()
     args = parser.parse_args()
     
     # Load config file if specified
@@ -13929,6 +14046,16 @@ async def main():
         if args.webserver is not None and not 0 <= args.webserver <= 65535:
             raise ValueError('--webserver must be between 0 and 65535 (0 disables it)')
         normalize_vdo_password(args.password, raw=args.raw_password)
+        srt_output = None
+        if any(value is not None for value in (args.srt, args.srtla, args.srt_input, args.srt_latency, args.srtla_ips,
+                args.srtla_local_port, args.srt_streamid, args.srt_passphrase)):
+            from srt_transport import parse_srt_endpoint, run_srt_output
+            endpoint = parse_srt_endpoint(args)
+            if args.srt_input is not None:
+                args._srt_input = endpoint
+            else:
+                srt_output = endpoint
+        direct_mux = bool(args.rtmp or srt_output)
         if args.whip:
             WhepHttpSession(args.whip, args.whip_token, protocol='WHIP')
             if not math.isfinite(args.whip_http_timeout) or args.whip_http_timeout <= 0:
@@ -14042,19 +14169,7 @@ async def main():
         Gst.debug_set_active(False)
         Gst.debug_set_default_threshold(0)
     if args.led:
-        try:
-            import RPi.GPIO as GPIO
-            global LED_Level, p_R, pin
-            GPIO.setwarnings(False)
-            pin = 12  # pins is a dict
-            GPIO.setmode(GPIO.BOARD)       # Numbers GPIOs by physical location
-            LED_Level = 0.1 # 0.1 to 100
-            GPIO.setup(pin, GPIO.OUT)   # Set pins' mode is output
-            GPIO.output(pin, GPIO.HIGH) # Set pins to high(+3.3V) to off led
-            p_R = GPIO.PWM(pin, 120)  # set Frequece to 2KHzi
-            enableLEDs(0.1)
-        except Exception as E:
-            pass
+        setup_led()
 
     timestampOverlay = ''
     if args.timestamp:
@@ -14073,7 +14188,18 @@ async def main():
     pipeline_video_converter = ""
 
     needed = ["rtp", "rtpmanager"]
-    if not args.rtmp:
+    if srt_output or args.srt_input:
+        from srt_transport import prepare_listener_library
+        if endpoint.mode == "listener":
+            prepare_listener_library()
+        elements = ["srtsink", "mpegtsmux"] if srt_output else ["srtsrc", "tsdemux"]
+        missing = [name for name in elements if not Gst.ElementFactory.find(name)]
+        if missing:
+            parser.error(f"Missing SRT elements ({Gst.version_string()}): {', '.join(missing)}. "
+                         f"Check gst-inspect-1.0 {missing[0]} and install GStreamer Bad plugins with SRT support")
+    if srt_output:
+        needed = []
+    elif not args.rtmp:
         needed += ["webrtc","nice", "sctp", "dtls", "srtp"]
     if not check_plugins(needed, True):
         sys.exit(1)
@@ -14190,8 +14316,8 @@ async def main():
         parser.error(str(exc))
 
     auto_audio_source = False
-    if not (args.alsa or args.pulse or args.test or args.noaudio or args.pipein
-            or args.streamin or args.audio_pipeline):
+    if not (args.alsa or args.pulse or args.test or args.noaudio or args.pipein or args.midi
+            or args.streamin or args.audio_pipeline or args.srt_input):
         monitor = Gst.DeviceMonitor.new()
         monitor.add_filter("Audio/Source", None)
         audiodevices = monitor.get_devices()
@@ -14240,7 +14366,8 @@ async def main():
     
     # Auto-adjust resolution for Raspberry Pi models if using defaults
     # Only apply to software encoding scenarios (when NOT using --rpi)
-    if pi_model > 0 and pi_model <= 4 and args.width == 1920 and args.height == 1080 and not args.rpi:
+    if (0 < pi_model <= 4 and args.width == 1920 and args.height == 1080 and not args.rpi
+            and not (srt_output and args.pipein == "raw")):
         # RPi 4 and older struggle with 1080p30 in SOFTWARE encoding
         args.width = 1280
         args.height = 720
@@ -14386,6 +14513,7 @@ async def main():
     elif args.midi:
         try:
             import rtmidi
+            args._rtmidi = rtmidi
         except ImportError:
             parser.error("MIDI mode requires python-rtmidi; install it for the Python interpreter running publish.py")
         args.multiviewer = True
@@ -14413,6 +14541,8 @@ async def main():
             args.novideo = True
 
         normalize_video_codec_preferences(args)
+        if (srt_output or args.srt_input) and not args.h265 and not args.novideo:
+            args.h264 = True
 
         if not args.streamin and not args.novideo and args.vp9:
             vp9_elements = ["rtpvp9pay"] if args.filesrc2 else ["vp9enc", "rtpvp9pay"]
@@ -14465,7 +14595,7 @@ async def main():
             h264 = 'openh264enc'
         elif args.apple and check_plugins('vtenc_h264_hw'):
             h264 = 'vtenc_h264_hw'
-        elif args.h264 and not args.streamin and not args.novideo:
+        elif args.h264 and not args.streamin and not args.novideo and not args.srt_input:
             # Keep the legacy Jetson path when present; newer JetPack images
             # expose nvv4l2h264enc instead. Explicit software flags above win.
             if args.nvidia and check_plugins('nvvidconv') and check_plugins('omxh264enc'):
@@ -14488,7 +14618,7 @@ async def main():
                 h264 = 'avenc_h264_omx'
             else:
                 print("Couldn't find an h264 encoder")
-        elif args.omx or args.x264 or args.openh264 or args.h264:
+        elif not args.srt_input and (args.omx or args.x264 or args.openh264 or args.h264):
             print("Couldn't find the h264 encoder")
             
         if h264 and not native_v4l2_h264_requested:
@@ -14615,7 +14745,7 @@ async def main():
                     args.v4l2 = '/dev/video0'
                     print(f"Falling back to default: {args.v4l2}")
 
-        if args.save and not args.rtmp:
+        if args.save and not direct_mux:
             args.multiviewer = True
 
         saveAudio = ""
@@ -14623,6 +14753,15 @@ async def main():
         if args.save:
             saveAudio = ' ! tee name=saveaudiotee ! queue ! mux.audio_0 saveaudiotee.'
             saveVideo = ' ! tee name=savevideotee ! queue ! mux.video_0 savevideotee.'
+
+        if srt_output:
+            if args.noaudio and args.novideo:
+                parser.error("SRT has no active sources. Choose an audio device or enable video")
+            # Matroska takes AVC/HVC1 while MPEG-TS needs Annex B. Reparse only
+            # the outgoing branch when recording and repeat headers at keyframes.
+            if args.save:
+                saveVideo += ' ! h265parse' if args.h265 else ' ! h264parse'
+            saveVideo += ' config-interval=-1'
 
         if not args.novideo and not args.streamin:
 
@@ -14649,7 +14788,7 @@ async def main():
                 else:
                     args.h264 = True
                     pipeline_video_input = f'filesrc location={quote_gst_string(args.filesrc2)} ! qtdemux ! h264parse {saveVideo}'
-                    if not args.rtmp:
+                    if not direct_mux:
                         pipeline_video_input += ' ! rtph264pay'
             elif args.z1:
                 needed += ['thetauvc']
@@ -14659,19 +14798,45 @@ async def main():
                     pipeline_video_input = f'thetauvcsrc mode=2K ! queue ! h264parse ! decodebin'
             elif args.z1passthru:
                 needed += ['thetauvc']
-                if args.width>1920 or args.height>960:
+                if srt_output:
+                    mode = '4K' if args.width > 1920 or args.height > 960 else '2K'
+                    pipeline_video_input = f'thetauvcsrc mode={mode} ! queue ! h264parse {saveVideo}'
+                elif args.width>1920 or args.height>960:
                     pipeline_video_input = f'thetauvcsrc mode=4K ! queue ! h264parse ! rtph264pay config-interval=-1 aggregate-mode=zero-latency ! application/x-rtp,media=video,encoding-name=H264,payload=96'
                 else:
                     pipeline_video_input = f'thetauvcsrc mode=2K ! queue ! h264parse ! rtph264pay config-interval=-1 aggregate-mode=zero-latency ! application/x-rtp,media=video,encoding-name=H264,payload=96'
+            elif args.srt_input:
+                pipeline_video_input = (
+                    'srtsrc name=srtin ! tsdemux name=ts ts. ! video/x-h264 ! queue ! h264parse'
+                    f' config-interval=-1 {saveVideo}'
+                )
+                if not direct_mux:
+                    pipeline_video_input += (
+                        ' ! rtph264pay config-interval=-1 aggregate-mode=zero-latency'
+                        ' ! application/x-rtp,media=video,encoding-name=H264,payload=96'
+                    )
             elif args.pipein:
                 if args.pipein=="auto":
                     pipeline_video_input = f'fdsrc ! decodebin name=ts ts.'
+                elif srt_output and args.pipein == "raw":
+                    # A pipe read can split a frame. Parse the supplied geometry
+                    # before encoding so each buffer has a frame and a timestamp.
+                    if not check_plugins("rawvideoparse"):
+                        parser.error("SRT raw input needs rawvideoparse. Check gst-inspect-1.0 rawvideoparse")
+                    pixel_format = "YUY2" if args.format == "YUYV" else args.format or "NV12"
+                    pipeline_video_input = (
+                        f'fdsrc ! rawvideoparse format={quote_gst_string(pixel_format.lower())} '
+                        f'width={args.width} height={args.height} framerate={args.framerate}/1'
+                    )
                 elif args.pipein=="raw":
                     pipeline_video_input = f'fdsrc ! video/x-raw,format={args.format or "NV12"}'
                 elif args.pipein=="vp9":
                     pipeline_video_input = f'fdsrc ! matroskademux ! rtpvp9pay'
                 elif args.pipein=="vp8":
                     pipeline_video_input = f'fdsrc ! matroskademux ! rtpvp8pay'
+                elif srt_output and args.pipein in ("h264", "mpegts"):
+                    demux = ' ! tsdemux name=ts ts. ! queue' if args.pipein == "mpegts" else ''
+                    pipeline_video_input = f'fdsrc{demux} ! h264parse {saveVideo}'
                 elif args.pipein=="h264":
                     pipeline_video_input = f'fdsrc  ! h264parse ! rtph264pay config-interval=-1 aggregate-mode=zero-latency ! application/x-rtp,media=video,encoding-name=H264,payload=96'
                 elif args.pipein=="mpegts":
@@ -14912,7 +15077,7 @@ async def main():
                             args.framerate,
                             v4l2_source_rate_supported,
                             saveVideo,
-                            rtmp=bool(args.rtmp),
+                            rtmp=direct_mux,
                         )
                         pipeline_video_converter = ""
                         printc(
@@ -14953,7 +15118,7 @@ async def main():
                 needed += ['nvvidconv']
                 pipeline_video_input += ' ! nvvidconv ! video/x-raw,format=I420'
 
-            if args.filesrc2:
+            if args.filesrc2 or args.srt_input:
                 pass
             elif v4l2_h264_passthrough:
                 pass
@@ -15022,7 +15187,7 @@ async def main():
                     else:
                         pipeline_video_input += f' ! videoconvert{timestampOverlay} ! video/x-raw,format=I420 ! {h264} name="encoder" bitrate={args.bitrate}000 ! video/x-h264,stream-format=(string)byte-stream' ## Good for a RPI Zero I guess?
                     
-                if args.rtmp:
+                if direct_mux:
                     pipeline_video_input += f' ! queue ! h264parse {saveVideo}'
                 else:
                     pipeline_video_input += f' ! queue max-size-time=1000000000  max-size-bytes=10000000000 max-size-buffers=1000000 ! h264parse {saveVideo} ! rtph264pay config-interval=-1 aggregate-mode=zero-latency ! application/x-rtp,media=video,encoding-name=H264,payload=96'
@@ -15043,8 +15208,10 @@ async def main():
                     # x265enc uses bitrate in kbps
                     pipeline_video_input += f' ! videoconvert{timestampOverlay} ! queue max-size-buffers=10 ! {h265} bitrate={args.bitrate} speed-preset=superfast tune=zerolatency key-int-max=30 name="encoder" ! video/x-h265,profile=main,stream-format=byte-stream'
                 
-                if args.rtmp:
-                    pipeline_video_input += f' ! queue ! h265parse'
+                if srt_output:
+                    pipeline_video_input += f' ! queue ! h265parse {saveVideo}'
+                elif args.rtmp:
+                    pipeline_video_input += ' ! queue ! h265parse'
                 else:
                     pipeline_video_input += f' ! queue max-size-time=1000000000 max-size-bytes=10000000000 max-size-buffers=1000000 ! h265parse {saveVideo} ! rtph265pay config-interval=-1 ! application/x-rtp,media=video,encoding-name=H265,payload=96'
             elif args.vp9:
@@ -15069,6 +15236,12 @@ async def main():
                     # Keep normal queue before encoder
                     pipeline_video_input += f' ! videoconvert{timestampOverlay} ! queue max-size-buffers=10 ! vp8enc deadline=1 target-bitrate={args.bitrate}000 name="encoder" {saveVideo} ! rtpvp8pay ! application/x-rtp,media=video,encoding-name=VP8,payload=96'
 
+            if timestampOverlay and not v4l2_h264_passthrough and timestampOverlay not in pipeline_video_input:
+                if args.filesrc2:
+                    printwarn("Video overlays are skipped with --filesrc2. Use --filesrc to decode the file before adding the overlay.")
+                else:
+                    printwarn("This video pipeline skips the requested overlay. Overlays need decoded frames and a compatible encoder.")
+
             redundancy_fragment, redundancy_config = build_publisher_redundancy_fragment(args)
             if redundancy_fragment:
                 if redundancy_config and not getattr(args, "_publisher_redundancy_noted", False):
@@ -15082,7 +15255,7 @@ async def main():
                     )
                 pipeline_video_input += redundancy_fragment
 
-            if args.multiviewer and not args.rtmp:
+            if args.multiviewer and not direct_mux:
                 pipeline_video_input += ' ! tee name=videotee '
             else:
                 if args.lowlatency:
@@ -15099,6 +15272,10 @@ async def main():
         if not args.noaudio and not args.streamin:
             if args.audio_pipeline:
                 pipeline_audio_input = args.audio_pipeline
+            elif args.srt_input:
+                if args.novideo:
+                    pipeline_audio_input = 'srtsrc name=srtin ! tsdemux name=ts '
+                pipeline_audio_input += 'ts. ! audio/mpeg ! queue ! decodebin'
             elif args.pipein:
                 pipeline_audio_input += 'ts. ! queue ! decodebin'
             elif args.test:
@@ -15117,16 +15294,21 @@ async def main():
                 needed += ['alsa']
                 pipeline_audio_input += f'alsasrc device={quote_gst_string(args.alsa)} use-driver-timestamps=TRUE'
 
-            if args.rtmp:
-               if check_plugins('fdkaacenc'):
-                  pipeline_audio_input += f' ! queue ! audioconvert dithering=0 ! audioresample ! audio/x-raw,rate=48000,channels=1 ! fdkaacenc bitrate=65536 {saveAudio} ! audio/mpeg ! aacparse ! audio/mpeg, mpegversion=4 '
-               elif check_plugins('voaacenc'):
-                  pipeline_audio_input += f' ! queue ! audioconvert dithering=0 ! audioresample ! audio/x-raw,rate=48000,channels=1 ! voaacenc bitrate=65536 {saveAudio} ! audio/mpeg ! aacparse ! audio/mpeg, mpegversion=4 '
-               elif check_plugins('avenc_aac'):
-                  pipeline_audio_input += f' ! queue ! audioconvert dithering=0 ! audioresample ! audio/x-raw,rate=48000,channels=1 ! avenc_aac bitrate=65536 {saveAudio} ! audio/mpeg ! aacparse ! audio/mpeg, mpegversion=4 '
-               else:
-                  pipeline_audio_input = ""
-                  printwarn("No AAC encoder found. Will not be encoding audio")
+            if direct_mux:
+                aac = next((name for name in ('fdkaacenc', 'voaacenc', 'avenc_aac')
+                            if check_plugins(name)), None)
+                if aac:
+                    bitrate = args.audiobitrate * 1000 if srt_output else 65536
+                    pipeline_audio_input += (
+                        ' ! queue ! audioconvert dithering=0 ! audioresample ! audio/x-raw,rate=48000,channels=1'
+                        f' ! {aac} bitrate={bitrate} {saveAudio} ! audio/mpeg ! aacparse ! audio/mpeg, mpegversion=4 '
+                    )
+                elif args.novideo or srt_output:
+                    parser.error("No AAC encoder found. Install fdkaacenc, voaacenc or avenc_aac, "
+                                 "or use --noaudio with a video source")
+                else:
+                    pipeline_audio_input = ""
+                    printwarn("No AAC encoder found. Will not be encoding audio")
             elif args.zerolatency:
                pipeline_audio_input += f' ! queue max-size-buffers=2 leaky=downstream ! audioconvert ! audioresample quality=0 resample-method=0 ! opusenc bitrate-type=0 bitrate=16000 inband-fec=false audio-type=2051 frame-size=20 {saveAudio} ! rtpopuspay pt=100{audio_ssrc_param} ! application/x-rtp,media=audio,encoding-name=OPUS,payload=100'
             elif args.vorbis:
@@ -15134,14 +15316,20 @@ async def main():
             else:
                pipeline_audio_input += f' ! queue ! audioconvert ! audioresample quality=0 resample-method=0 ! opusenc bitrate-type=1 bitrate={args.audiobitrate}000 inband-fec=true {saveAudio} ! rtpopuspay pt=100{audio_ssrc_param} ! application/x-rtp,media=audio,encoding-name=OPUS,payload=100'
 
-            if args.multiviewer and not args.rtmp: # RTMP always connects directly to its muxer.
+            if args.multiviewer and not direct_mux:
                 pipeline_audio_input += ' ! tee name=audiotee '
-            else:
+            elif pipeline_audio_input:
                 pipeline_audio_input += ' ! queue ! sendrecv. '
 
         pipeline_save = ""
         if args.save:
            pipeline_save = " matroskamux name=mux ! queue ! filesink sync=true location="+str(int(time.time()))+".mkv "
+
+        if srt_output:
+            pipeline_srt = "mpegtsmux name=sendrecv alignment=7 ! srtsink name=srtout"
+            description = f'{pipeline_video_input} {pipeline_audio_input} {pipeline_save} {pipeline_srt}'
+            live_capture = not any((args.filesrc, args.filesrc2, args.pipein, args.video_pipeline, args.audio_pipeline))
+            sys.exit(run_srt_output(Gst, description, srt_output, args.save, live_capture=live_capture))
 
         pipeline_rtmp = ""
         if args.rtmp:
@@ -15152,6 +15340,7 @@ async def main():
             PIPELINE_DESC = f'{pipeline_video_input} {pipeline_audio_input} {pipeline_save} {pipeline_rtmp}'
             print('gst-launch-1.0 ' + PIPELINE_DESC.replace('(', '\\(').replace(')', '\\)'))
             pipe = Gst.parse_launch(PIPELINE_DESC)
+            configure_srt_input(pipe, args)
 
             bus = pipe.get_bus()
 
@@ -15297,8 +15486,8 @@ async def main():
             print("\nAvailable options include --noaudio, --ndiout, --record and --server. See --help for more options.")
     else:
         print("\nAvailable options include --streamid, --bitrate, and --server. See --help for more options. Default video bitrate is 2500 (kbps)")
-        if not args.nored and not args.novideo:
-            print("Note: Redundant error correction is enabled (default). This will double the sending video bitrate, but handle packet loss better. Use --nored to disable this.")
+        if args.force_red and not args.novideo and not args.midi:
+            print("Requested error correction can increase the video bitrate.")
         if args.room:
             printc(f"\n📡 Viewer link (waiting for a connection)", "0FF")
             printc(f"   └─ View at: {bold_color}{watchURL}view={quote(args.streamid, safe='')}&room={quote(args.room, safe='')}&scene{server}\n", "7FF")
@@ -15508,16 +15697,6 @@ async def main():
             pass
         force_exit_handle[0] = None
     
-    # Cancel stats task if running (if it exists)
-    if 'stats_task' in locals() and stats_task:
-        stats_task.cancel()
-        try:
-            await stats_task
-        except asyncio.CancelledError:
-            pass
-    
-    # Web server already stopped above
-    
     disableLEDs()
     if c.shared_memory:
         c.shared_memory.close()
@@ -15534,3 +15713,5 @@ if __name__ == "__main__":
     except Exception as e:
         printc(f"\n❌ Fatal error: {e}", "F00")
         sys.exit(1)
+    finally:
+        disableLEDs()

@@ -1,5 +1,6 @@
+# Raspberry Ninja on Windows with Ubuntu in WSL
 
-## Windows (WSL) installer - Ubuntu
+Use WSL to [record remote streams](../../docs/recording-guide.md) or [process video frames](../../docs/integrations.md#numpy-and-opencv). Camera, audio and display access depend on the devices available inside Linux.
 
 ### Install Windows Subsystem for Linux
 

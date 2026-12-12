@@ -1,66 +1,41 @@
-## WebRTC -> Numpy (ML/CV/AI/MJPEG)
+# Read VDO.Ninja video with NumPy and OpenCV
 
-One of the more powerful aspects of Python is Numpy; it's a powerful matrix library for data and image processing. 
+Use `--framebuffer` to read the latest video frame from another Python program on the same computer. The examples use BGR pixels, so you can pass them straight to OpenCV. [Watch the walkthrough](https://www.youtube.com/watch?v=LGaruUjb8dg).
 
-Data science, machine learning, and computer vision software packages are typically built on Numpy, and it's perhaps one of the core reasons for Python's popularity. While hard core developers might prefer C++, data-scientists, researchers, and students will likely be using SciPy, Pandas, OpenCV, PyTorch, or any of the many other highly-performant toolkits available for Python instead.
+## Receive a stream
 
-Raspberry.Ninja includes in it the ability to pull webRTC streams from VDO.Ninja, and convert them into raw-uncompressed video frames, which can then be used for computer vision, machine learning, or even to simply host as a simple motion jpeg stream.
+[Install Raspberry Ninja](../QUICK_START.md), then install NumPy in the Python environment that runs `publish.py`. On Raspberry Pi OS or Ubuntu with system Python, use `sudo apt install python3-numpy`.
 
-YouTube Video demo and walk-thru of this code: https://www.youtube.com/watch?v=LGaruUjb8dg
+Start the sender. From the Raspberry Ninja directory on the receiver, replace `STREAM_ID` with the sender's stream ID.
 
-### Initial installation
-
-Follow the installation requirements for Raspberry Ninja as normal, except you'll also need:
-
-```
-pip3 install numpy
-```
-and if using Pillow, to follow along with Youtube video, you can install that pretty easily:
-```
-python3 -m pip install --upgrade pip
-python3 -m pip install --upgrade Pillow
+```bash
+python3 publish.py --framebuffer STREAM_ID --noaudio
 ```
 
-If wanting to use OpenCV, on some operating systems it's as easy as:
+If the sender uses a custom password, add `--password 'YOUR_PASSWORD'`. Start with H.264 or VP8 at 640x360. Keep the source at or below 1920x1080 to fit the shared buffer.
+
+## Read frames in Python
+
+Once the receiver gets video, open a second terminal in the same directory.
+
+```bash
+python3 convert_to_numpy_examples/basic_recv.py
 ```
-pip3 install opencv-python
+
+Look for the frame shape, frame counter and first pixel. In [basic_recv.py](basic_recv.py), replace the `print` line with your processing code. The array shape is `(height, width, 3)`. For Pillow, convert BGR to RGB with `frame_array[:, :, ::-1]`.
+
+The shared memory block is named `psm_raspininja_streamid`. Use one framebuffer receiver per computer. The first five bytes hold two bytes each for width and height, then a frame counter. Convert the bytes to Python integers before multiplying by 255, as in the example. New frames replace old ones, so a slow reader can skip frames.
+
+## Preview MJPEG in a browser
+
+Install OpenCV or Pillow for JPEG encoding. On Raspberry Pi OS or Ubuntu, `sudo apt install python3-pil` provides Pillow. With the receiver running, start [adv_cv2_jpeg.py](adv_cv2_jpeg.py).
+
+```bash
+python3 convert_to_numpy_examples/adv_cv2_jpeg.py --host 127.0.0.1 --port 8081
 ```
-However, sometimes OpenCV isn't available and you will be required compiling. I'm not really sure how to install OpenCV via WSL though; you might need to build OpenCV yourself in that case.  Google is your friend in these cases.
 
-If using Windows OS (not WSL), you can try the the cv2 binary as a pip wheel via: https://www.lfd.uci.edu/~gohlke/pythonlibs/#opencv instead. 
+Open `http://127.0.0.1:8081/` or use `http://127.0.0.1:8081/vdoninja.mjpg` directly. To watch from another device, set `--host` to the receiver's network address and use that address in the URL. Without options the example listens on all interfaces at port 81 without a login. Use a trusted network.
 
-OpenCV isn't required to follow along with the YouTube video though.
+If the shared memory block is missing, wait for the first video frame before starting the reader. If you restart the receiver, restart the reader too. For HDMI playback, use [`--view`](../docs/operations-guide.md#run-a-receiver).
 
-### how to setup publish.py in frame buffer mode
-
-To configure Raspberry.Ninja to pull a stream, you can you use the following command:
-```python3 publish.py --framebuffer STREAMIDHERE123 --h264 --noaudio```
-
-`--framebuffer` tells the code that we are viewing a remote stream, with the specified stream ID; the goal is to make the video frames available in a shared memory buffer.  Audio can be supported, but at present it's video only, so specifying `--noaudio` can conserve some bandwidth if used.  `--h264` is likely to be more compatible, however vp8 might also work.
-
-While there are ways to modify the `publish.py` code to directly make use of the incoming compressed or decompressed video streams, `--framebuffer` chooses to push as raw video frames to a shared memory buffer, so the frames can be accessible by any other Python script running on the system.  If you wanted to share the raw video frames with another local system, I'd probably suggest pushing frames via a UDP socket or pushing to a Redis server; compressing to JPEG/PNG first would help with bandwidth.  Since we are using a shared memory buffer in this case, we will just leave the frames uncompressed and raw.  There's no need to modify the `publish.py` file this way either, so long as you intend to run your own code from another Python script locally.
-
-### simple example; how to access the raw videos frames in your own code now
-
-In this folder there is a basic reciever example of how to read the frames from the shared memory buffer from a small Python script. The core logic though is as follows:
-```
-# we assume publish.py --framebuffer is running already on the same computer
-shm = shared_memory.SharedMemory(name="psm_raspininja_streamid") # open the shared memory
-frame_buffer = np.ndarray(shm.size, dtype=np.uint8, buffer=shm.buf) # read from the shared memory
-frame_array = np.frombuffer(frame_buffer, dtype=np.uint8) # ..
-
-meta_header = frame_array[0:5] ## the first 5-words (10-bytes) store width, height, and frame ID
-width = meta_header[0]*255+meta_header[1]
-height = meta_header[2]*255+meta_header[3]
-frame_array = frame_array[5:5+width*height*3].reshape((height,width,3)) # remove meta data, crop to actual image size, and re-shape 1D -> 2.5D
-```
- 
-So we access the shared memory, specified with a given name set by the running publish.py script, and then we read the entire shared memory buffer. Since our current image frame might not use up the entire buffer, we include meta-header data to help us know what parts of the shared memory we want to keep or ignore. We now have our raw image data in a numpy array, ready to use however we want.
-
-### advanced example; host numpy images as mjpeg web stream
-
-There's a second example file also provided, which just takes the basic recieve concept to the next level. This more advanced script converts the incoming raw frame into a JPEG image, and hosts it as a motion-jpg stream on a local http webserver (`http://x.x.x.x:81`). This allows you to visualize the video frames on a headless remote system via your browser, without needing to deal with added complexities like gstreamer, ssl, webrtc, or other.  Very simple, and at 640x360 or lower resolutions, it's also extremely low-latency.  In fact, the `--framebuffer` mode, and provided code, is optimized for low-latency. The system will drop video frames if newer frames become available, keeping the latency as low as possible.
-
-The advanced code example also includes some concepts like Events and Socket messaging also, but you can use Redis or other approach of your chosing as well. 
-
-If looking for another advanced example of what's possible, I have another similar project from several years ago now, hosted at:  https://github.com/ooblex/ooblex. The project investigated applying deepfake detection to a webRTC video stream, by actually applying a deepfake TF model to an incoming webRTC stream, and then hosting the resulting deep faked live video. While that project is fairly dusty at this point, it still might offer you some fresh ideas.
+[Other integrations](../docs/integrations.md) · [Troubleshooting](../docs/troubleshooting.md)

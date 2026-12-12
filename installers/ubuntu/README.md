@@ -1,7 +1,7 @@
-This is a simple installer for Ubuntu 22 or new releases.
+# Raspberry Ninja on Ubuntu and Debian
 
-There is no building or compiling, so you can deploy within a minute.
+Use the [runtime installer](../../QUICK_START.md#install-raspberry-ninja) to install Python and GStreamer dependencies from your distribution. Then [send a test pattern](../../QUICK_START.md#optional-one-time-test) before connecting a camera or microphone.
 
-Non-free feeatures or cutting edge gstreamer fixes may be missing, but publish.py should still work if you are running a recent version of Ubuntu with this installer.
+If Python cannot import `gi`, try `/usr/bin/python3 publish.py --help`. If that works, use the system interpreter or a virtual environment with access to system packages.
 
-Hardware encoding/decoding support may be missing, but if you are running this on a desktop/laptop, that shouldn't be an issue.
+[Camera and audio setup](../../docs/operations-guide.md#publish-a-usb-camera-or-hdmi-capture-device) · [Codec checks](../../docs/troubleshooting.md#collect-an-environment-bundle) · [All guides](../../docs/README.md)

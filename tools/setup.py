@@ -269,7 +269,8 @@ def _run_setup(
     password_fn: Callable[[str], str] = getpass.getpass,
 ) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--inventory", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--inventory", action="store_true",
+                        help="list detected cameras, audio inputs and HDMI status as JSON without changing setup")
     options = parser.parse_args(list(argv or []))
     if options.inventory:
         print(

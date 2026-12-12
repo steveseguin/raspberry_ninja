@@ -28,35 +28,18 @@ Fix undervoltage before judging media stability. Do not copy a pipeline from ano
 
 ## Prove signaling with test sources
 
-Start with no physical media devices:
+Use the [one-time test](../QUICK_START.md#optional-one-time-test) to send a test pattern. The publisher prints **View at** before a viewer connects. Check for moving video at the destination and a nonzero bitrate in the terminal. To try a different software encoder, replace `--h264` with `--vp8`.
 
-```bash
-python3 -u publish.py \
-  --test --h264 --noaudio \
-  --width 640 --height 360 --framerate 15 --bitrate 500 \
-  --streamid rn-test \
-  --password false
-```
+## Web dashboard
 
-View it in a browser:
+Add `--webserver 8080` to the command you already use, then open `http://localhost:8080/` on that computer. From another device, replace `localhost` with the streaming device's hostname or IP address. Use a trusted network. The dashboard has no login and listens on all interfaces.
 
-```text
-https://vdo.ninja/?view=rn-test&password=false
-```
+- **Bitrate** shows the first peer's recent traffic in kbps. The configured bitrate is a target. The graph uses the incoming rate for a viewer and the outgoing rate for a publisher.
+- **Devices**, **Pipeline** and **ICE stats** show the detected inputs, GStreamer pipeline and connection states.
+- Under **Live logs**, filter by text or level. **Download logs** saves the full buffer, up to 1,000 lines, including hidden entries. Remove private details before sharing.
+- Under **HLS Streams**, choose **Play** to preview a recording. Pause on a frame and select **Save frame** to download a JPEG. Use **Copy URL** to open the playlist in VLC.
 
-Expected milestones in the publisher log are WebSocket readiness, an SDP answer, ICE connected, and non-zero bitrate. A local preview alone does not prove that a remote peer received media.
-
-Test VP8 separately because it selects a different encoder path:
-
-```bash
-python3 -u publish.py \
-  --test --vp8 --noaudio \
-  --width 640 --height 360 --framerate 15 --bitrate 500 \
-  --streamid rn-vp8-test \
-  --password false
-```
-
-VP9 is software-heavy on small boards. Validate it at a low resolution before increasing load.
+If port 8080 is in use, choose another port such as `--webserver 8090` and open that port in the browser.
 
 ## Multiple viewers and stalled connections
 
@@ -81,12 +64,10 @@ Use a stable path under `/dev/v4l/by-id/` when one exists. Start conservatively:
 ```bash
 python3 -u publish.py \
   --v4l2 /dev/video0 --h264 --noaudio \
-  --width 640 --height 360 --framerate 15 --bitrate 500 \
-  --streamid rn-camera \
-  --password false
+  --width 640 --height 360 --framerate 15 --bitrate 500
 ```
 
-Add `--rpi` on a Raspberry Pi to enable Pi-specific selection and probing. The selected hardware encoder may still fall back to software when its runtime frame probe fails. This is expected and is safer than selecting an element based only on its presence.
+Set a private password with `--password 'YOUR_PASSWORD'` and use the printed viewer link. Add `--rpi` on a Raspberry Pi to enable Pi-specific selection and probing. The selected hardware encoder may still fall back to software when its runtime frame probe fails. This is expected and is safer than selecting an element based only on its presence.
 
 Many inexpensive HDMI adapters advertise MJPEG at a fixed source rate and reject a different rate on `v4l2src`. Raspberry Ninja constrains the source only when the requested mode is advertised, then can apply the requested rate after decode. Capture the full generated pipeline when reporting negotiation trouble.
 
@@ -100,38 +81,52 @@ arecord -D hw:CARD,DEVICE -f S16_LE -r 48000 -c 2 -d 5 /tmp/rn-audio.wav
 aplay /tmp/rn-audio.wav
 ```
 
-Then add the selected ALSA input to the working video command:
+Remove `--noaudio` from the working camera command and add the selected ALSA input. Replace `CARD,DEVICE` with the values from `arecord -l`.
 
 ```bash
-python3 -u publish.py ... --alsa hw:CARD,DEVICE
+python3 -u publish.py --v4l2 /dev/video0 --h264 --alsa hw:CARD,DEVICE
 ```
 
 Card numbers can change after reboot or when USB devices are reconnected. Prefer a stable ALSA name when available.
 
+For PulseAudio or PipeWire with PulseAudio compatibility, use `pactl list short sources` and pass the desired name with `--pulse 'SOURCE_NAME'`.
+
+## Add a timestamp or clock
+
+On supported encoders, use `--timestamp` for video buffer time or `--clockstamp` for the system clock in the lower right. If you pass both, `--timestamp` takes priority. Try a test pattern first.
+
+```bash
+python3 publish.py --test --x264 --noaudio --width 640 --height 360 --framerate 15 --clockstamp
+```
+
+Check `gst-inspect-1.0 timeoverlay` or `gst-inspect-1.0 clockoverlay` if the element is missing. Encoded passthrough skips the overlay. For file input, use `--filesrc` instead of `--filesrc2` when you need to draw on the frames.
+
+## Custom GStreamer sources
+
+Use `--video-pipeline` or `--audio-pipeline` for a source that produces raw frames or samples. Raspberry Ninja handles encoding. Check the camera mode first and quote the whole source as one argument.
+
+```bash
+python3 publish.py --video-pipeline "v4l2src device=/dev/video0 ! video/x-raw,framerate=30/1,format=UYVY" --noaudio
+```
+
 ## Run a receiver
 
-Validate signaling and decoding without a physical display:
+Replace `STREAM_ID` with a unique stream name. To test signaling and decoding without a display, run the following command.
 
 ```bash
 RN_FORCE_SINK=fakesink python3 -u publish.py \
-  --view rn-receiver \
-  --password false \
+  --view STREAM_ID \
   --noaudio
 ```
 
-Publish into it from Chrome:
-
-```text
-https://vdo.ninja/?push=rn-receiver&password=false&h264
-```
+Open the **Sender URL** printed by the receiver in Chrome and allow camera access. Use the same custom password on both ends for regular use.
 
 For an attached HDMI display on a console-only system (no running graphical desktop), remove `RN_FORCE_SINK`:
 
 ```bash
 unset DISPLAY WAYLAND_DISPLAY
 python3 -u publish.py \
-  --view rn-receiver \
-  --password false
+  --view STREAM_ID
 ```
 
 Do not add `--framebuffer /dev/fb0`; that option is the raw-frame shared-memory mode, not HDMI output. If SSH has set `DISPLAY` to a value such as `localhost:10.0`, unset it as above so an X11-forwarded OpenGL window cannot replace the Pi's local KMS output.
@@ -150,6 +145,8 @@ viewer play requests, separately from reconnecting to the signaling server.
 If a request cannot be scheduled because the signaling loop is unavailable, it
 does not advance the retry count; another attempt is scheduled after the long
 delay. Successful peer creation resets the retry sequence.
+
+Use `--splashscreen-idle /path/to/idle.jpg` for the waiting screen and `--splashscreen-connecting /path/to/connecting.jpg` while the connection starts. Use 16:9 images and set `RN_DEBUG_DISPLAY=1` to inspect display transitions.
 
 ## Save settings in a JSON configuration
 

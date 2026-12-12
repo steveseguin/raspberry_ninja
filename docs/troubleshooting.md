@@ -1,12 +1,46 @@
 # Troubleshooting Raspberry Ninja
 
-Start with the first error, not the final cascade. Preserve the complete command and generated GStreamer pipeline before changing packages or settings.
+| Symptom | First check |
+| --- | --- |
+| Setup can't find a camera or microphone | [List the devices](#camera-or-microphone-missing) |
+| The browser or OBS keeps waiting | [Test without a camera](#signaling-connects-but-bitrate-stays-at-zero) |
+| Video starts but the TV stays blank | [Check HDMI and desktop output](#receiver-works-headlessly-but-not-on-hdmi) |
+| H.264 won't start | [Check available encoders](#hardware-h264-encoder-exists-but-fails) |
+| SRT or SRTLA won't connect | [Check the plugins, UDP port and routes](srt.md#troubleshoot-srt) |
+| The service fails at boot | [Read the service log](#service-fails-at-boot) |
+| A recording won't play | [Check the file and decoder](#recording-is-empty-corrupt-or-mislabeled) |
+| Video freezes or drops frames | [Check CPU, power and bandwidth](#memory-swap-temperature-or-packet-loss-grows) |
+
+## Camera or microphone missing
+
+From the project directory on the Pi, list what guided setup can see without changing its settings.
+
+```bash
+python3 tools/setup.py --inventory
+```
+
+- For a **USB camera or HDMI capture card**, run `v4l2-ctl --list-devices`. If the device appears, check [its formats and frame rates](#not-negotiated-from-a-v4l2-source). If it's absent, check the cable, USB power and device permissions.
+- For a **Pi ribbon camera**, run `rpicam-hello --list-cameras` or `libcamera-hello --list-cameras` on older images. If the sensor appears there, check the [GStreamer camera source](platform-compatibility.md#raspberry-pi-camera-stacks).
+- For a **microphone**, run `arecord -l`. If the input appears, [test it separately](operations-guide.md#add-audio) and remove `--noaudio` from your sender command.
+
+## Service fails at boot
+
+Use `raspberry-ninja-viewer` for the receiver or `raspberry-ninja-sender` for the sender.
+
+```bash
+sudo journalctl -u raspberry-ninja-sender -b -n 80 --no-pager
+```
+
+Start with the first error. If a saved device is missing, reconnect it or run `sudo python3 tools/setup.py` to choose a different one. If the log names a JSON key, [check the saved configuration](#saved-configuration-does-not-behave-as-expected).
 
 ## Collect an environment bundle
 
-Run this on the affected device:
+From the project directory, run `python3 tools/media_self_test.py --json` for a local software codec report. A skipped probe lists missing elements. A failure or no passing probes gives a nonzero exit code. The check uses synthetic frames and does not open a camera or publish a stream.
+
+For a hardware or setup problem, collect the relevant details on the affected device.
 
 ```bash
+cat VERSION
 date -Is
 cat /proc/device-tree/model 2>/dev/null; echo
 cat /etc/os-release
@@ -64,51 +98,18 @@ sudo dpkg --configure -a
 
 ## Signaling connects but bitrate stays at zero
 
-Confirm that publisher and viewer use the identical stream ID and password mode. With `--password false`, both browser and command must explicitly use `password=false`.
-
-Look for all of these milestones:
-
-- incoming viewer request or offer;
-- SDP answer;
-- ICE connected;
-- media RTP pad;
-- non-zero bitrate.
-
-Test with `--test --noaudio` to separate signaling/encoding from the physical camera. If the test source works, return to the camera and inspect its modes.
+1. Run the [test pattern](../QUICK_START.md#optional-one-time-test) and open the exact **View at** link. Bitrate can stay at zero until a viewer connects.
+2. If it plays, [check the camera mode](#not-negotiated-from-a-v4l2-source) and try the same camera without audio. If video works, [check the microphone](operations-guide.md#add-audio).
+3. If it keeps waiting, compare the stream ID and password at both ends. A sender using `--password false` requires `password=false` in the viewer link.
+4. Look for `WebSocket ready`, an SDP answer and ICE connection in the log. If signaling works but ICE fails, check [STUN and TURN settings](streaming-protocols.md#stun-and-turn-servers).
 
 ## WHIP or WHEP stalls on GStreamer 1.18
 
-Complete-offer negotiation remains unreliable on the tested Pi 3 with Raspberry
-Pi OS Bullseye, GStreamer 1.18.4 and libnice 0.1.16. This includes endpoints that
-do not support candidate PATCH requests. A successful SDP POST, or ICE reaching
-`connected`/`completed`, does not guarantee that DTLS and media have started.
-Some attempts also remain at an earlier ICE state. Automatic retries continue,
-but they are not a guaranteed recovery from this legacy startup problem.
+On GStreamer 1.18, use `--whip-trickle auto` with an endpoint that accepts conditional `application/trickle-ice-sdpfrag` PATCH requests. WHEP uses this strategy automatically. A relay without PATCH support requires a complete offer, which can stall on GStreamer 1.18.4 with libnice 0.1.16 even when ICE connects. Use a newer distribution-supported GStreamer and libnice stack for these endpoints.
 
-Keep `--whip-trickle auto` on that stack. It sends candidates by PATCH only
-after applying the answer; WHEP uses the same version-dependent strategy
-automatically. Use an endpoint that advertises and accepts conditional
-`application/trickle-ice-sdpfrag` PATCH requests. If it does not, Raspberry Ninja
-cleans up and retries with a complete offer. `--whip-trickle on` cannot force an
-endpoint to support PATCH, and `off` disables the legacy workaround.
+If `GStreamer rejected WHIP SDP` appears before any HTTP request, update Raspberry Ninja. An HTTP 404 or 410 on the initial POST means you should check the endpoint URL. See [WHIP and WHEP options](streaming-protocols.md) for relay and P2P setup.
 
-For an endpoint without PATCH, use a newer distribution-supported GStreamer
-and libnice stack. Complete offers were tested successfully on GStreamer
-1.24.2; this is not a claim that every intermediate version or board has been
-verified. Neither Python HTTP backend requires Rust or `gst-plugins-rs`.
-For an advertised WHEP stream, `--nowhep` requests P2P only if the publisher
-can supply it. The separate 1.18 data-only-to-P2P native crash described in the
-README makes that an unsuitable universal workaround.
-
-On newer GStreamer, forcing PATCH must not rename the media IDs in the native
-offer. Current Raspberry Ninja preserves those IDs and adapts only rejected
-HTTP candidate fragments for relays requiring numeric indexes. If an older
-build reports `GStreamer rejected WHIP SDP` before making an HTTP request,
-update Raspberry Ninja. A PATCH response of 404/410 after a relay restart now
-reconnects to allocate a new session; the same response to the initial POST
-still indicates an invalid or unavailable publishing endpoint.
-
-Timeout messages now include GStreamer version, ICE, peer and signaling states,
+Timeout messages include GStreamer version, ICE, peer and signaling states,
 and the candidate mode. Save that message and these version checks:
 
 ```bash
@@ -121,11 +122,6 @@ These states help distinguish negotiation stages; they do not by themselves
 prove the cause. Increasing `--whip-http-timeout` cannot repair a transport
 stall after the HTTP answer has already arrived. Native debug logs can contain
 SDP, candidate addresses and credentials; redact them before sharing.
-
-Repeated Pi tests still reproduced the failure without verbose logging.
-Verbose logging sometimes changed the outcome, so a single successful debug
-run should not be treated as a fix. The QA repository contains an opt-in
-full-offer reproducer and delayed-answer tests for both candidate modes.
 
 ## Signaling TLS or certificate errors
 
@@ -299,9 +295,7 @@ When legacy GStreamer emits phantom audio for a no-audio publisher, SDP cleanup
 removes the audio section and its actual MID from BUNDLE groups. MID names do
 not determine media type: numeric IDs and custom names are valid too.
 
-## Still stuck
-
-### Signaling disconnects during a network outage
+## Signaling disconnects during a network outage
 
 Pending viewer retries are canceled when a new peer is created. A callback from
 a canceled or replaced timer is ignored, so an old retry cannot clear the current
@@ -315,7 +309,7 @@ successful connection and `WebSocket ready` in the log after connectivity return
 Repeated connection errors call for checking the hostname, network route, and
 certificate error shown in the log.
 
-### RED/FEC is negotiated but video does not decode
+## RED/FEC is negotiated but video does not decode
 
 Look for the `Viewer SDP: RED payload` message and its primary codec/payload
 mapping. The viewer reads those mappings from the selected video section, not
@@ -327,7 +321,7 @@ The publisher also repairs offers that omit the primary video codec alongside
 RED. That repair uses the first video section's payload mappings; following
 audio or video tracks retain their own mappings even when payload IDs overlap.
 
-### H.264 profile negotiation differs from the sender
+## H.264 profile negotiation differs from the sender
 
 The viewer detects the H.264 profile from the selected video media section.
 Other tracks may reuse its RTP payload number, so their codec parameters must not
@@ -341,7 +335,7 @@ video media section while retaining their original profile order. It does not
 borrow codec mappings from other tracks or remove alternative codecs from the
 offer. A preference therefore does not guarantee which codec the peer negotiates.
 
-### Saved configuration does not behave as expected
+## Saved configuration does not behave as expected
 
 Use `python3 publish.py --config PATH` with the intended file. JSON numbers and
 booleans should be native values such as `500` and `true`, not strings such as
@@ -359,16 +353,13 @@ not reconfigure an already-running process: restart your chosen service after
 validating the settings. A malformed file should produce a startup error; inspect
 the service journal for the path and parser message.
 
-### Reporting a problem
+## Reporting a problem
 
-Open an issue with:
+Search [existing issues](https://github.com/steveseguin/raspberry_ninja/issues) for the first error. For setup help, ask in `#raspberry-ninja` on [Discord](https://discord.vdo.ninja). For a reproducible bug, [open an issue](https://github.com/steveseguin/raspberry_ninja/issues/new) and include the following.
 
-- the environment bundle;
-- exact command and stream role;
-- complete log from startup through failure;
-- whether `--test` works;
-- whether `RN_FORCE_SINK=fakesink` or `--disable-hw-decoder` changes the result;
-- source modes from `v4l2-ctl`;
-- a short reproducible test, without publishing real passwords or private stream IDs.
+- The board or computer, camera model, OS and [environment details](#collect-an-environment-bundle).
+- The sender, receiver or recording command and what you expected to happen.
+- The first error, the surrounding log lines and the generated pipeline if relevant.
+- Whether the [test pattern](../QUICK_START.md#optional-one-time-test) works. For capture failures, include the device modes.
 
-Community support is also available in the [VDO.Ninja Discord](https://discord.vdo.ninja).
+Remove passwords, tokens, stream keys, private IDs, addresses and viewer links from logs, commands and screenshots before posting. [All guides](README.md)

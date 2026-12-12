@@ -32,6 +32,7 @@ VIDEO_SOURCE_OVERRIDE_ATTRS = (
     "filesrc",
     "filesrc2",
     "pipein",
+    "srt_input",
     "novideo",
 )
 
@@ -196,10 +197,14 @@ def apply_config_overrides(
             continue
         if cli_audio_source and target_key in AUDIO_SOURCE_OVERRIDE_ATTRS:
             continue
+        if "srt_input" in explicit_cli_args and target_key in ("alsa", "pulse", "audio_pipeline"):
+            continue
         if cli_video_codec and target_key in VIDEO_CODEC_OVERRIDE_ATTRS:
             continue
         if cli_video_source and target_key in VIDEO_SOURCE_OVERRIDE_ATTRS:
-            continue
+            # Audio-only SRT still needs the configured network source.
+            if target_key != "srt_input" or explicit_cli_args.intersection(VIDEO_SOURCE_OVERRIDE_ATTRS) - {"novideo"}:
+                continue
         if _arg_is_default(args, parser, target_key, explicit_cli_args):
             action = actions.get(target_key)
             if action is not None:
