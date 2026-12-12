@@ -119,174 +119,46 @@ print_header() {
     fi
 }
 
-# Find or setup the raspberry_ninja directory
-setup_repository() {
-    if [ -z "$SCRIPT_DIR" ]; then
-        # We're running from curl, need to find or clone the repo
-        print_color "$YELLOW" "Checking for Raspberry Ninja repository..."
-        
-        # Check if we're already in the repo
-        if [ -f "$(pwd)/publish.py" ]; then
-            SCRIPT_DIR="$(pwd)"
-            print_color "$GREEN" "✓ Already in Raspberry Ninja repository at: $SCRIPT_DIR"
-        elif [ -f "$(pwd)/raspberry_ninja/publish.py" ]; then
-            SCRIPT_DIR="$(pwd)/raspberry_ninja"
-            print_color "$GREEN" "✓ Found existing installation at: $SCRIPT_DIR"
-        else
-            # Need to clone the repository to current directory
-            print_color "$YELLOW" "Raspberry Ninja repository not found. Installing to current directory..."
-            
-            # Clone to current directory
-            INSTALL_DIR="$(pwd)/raspberry_ninja"
-            
-            # Clone the repository
-            print_color "$YELLOW" "Cloning repository to $INSTALL_DIR..."
-            if command -v git &> /dev/null; then
-                # Check if directory already exists
-                if [ -d "$INSTALL_DIR" ]; then
-                    SCRIPT_DIR="$INSTALL_DIR"
-                    print_color "$YELLOW" "Directory $INSTALL_DIR already exists. Checking for updates..."
-                    
-                    # Check if it's a git repository
-                    if [ -d "$INSTALL_DIR/.git" ]; then
-                        # Pull latest changes
-                        cd "$INSTALL_DIR"
-                        if git pull origin main; then
-                            print_color "$GREEN" "✓ Updated to latest version"
-                        else
-                            print_color "$YELLOW" "⚠ Could not update (may have local changes)"
-                        fi
-                        cd - > /dev/null
-                    else
-                        print_color "$YELLOW" "⚠ Not a git repository, using as-is"
-                    fi
-                    
-                    # Verify it's a valid installation
-                    if [ -f "$SCRIPT_DIR/publish.py" ]; then
-                        print_color "$GREEN" "✓ Using existing installation at: $SCRIPT_DIR"
-                    else
-                        print_color "$YELLOW" "⚠ Directory exists but publish.py not found. Attempting fresh clone..."
-                        # Try to clone into a temp dir and move files
-                        TEMP_DIR="$(mktemp -d)"
-                        if git clone https://github.com/steveseguin/raspberry_ninja.git "$TEMP_DIR/raspberry_ninja"; then
-                            cp -r "$TEMP_DIR/raspberry_ninja/"* "$INSTALL_DIR/" 2>/dev/null || true
-                            cp -r "$TEMP_DIR/raspberry_ninja/".* "$INSTALL_DIR/" 2>/dev/null || true
-                            rm -rf "$TEMP_DIR"
-                            print_color "$GREEN" "✓ Repository files copied to: $SCRIPT_DIR"
-                        else
-                            rm -rf "$TEMP_DIR"
-                            print_color "$RED" "✗ Failed to get repository files"
-                            exit 1
-                        fi
-                    fi
-                else
-                    if git clone https://github.com/steveseguin/raspberry_ninja.git "$INSTALL_DIR"; then
-                        SCRIPT_DIR="$INSTALL_DIR"
-                        print_color "$GREEN" "✓ Repository cloned successfully to: $SCRIPT_DIR"
-                        
-                        # Verify the clone worked
-                        if [ -f "$SCRIPT_DIR/publish.py" ]; then
-                            print_color "$GREEN" "✓ Verified: publish.py found in $SCRIPT_DIR"
-                        else
-                            print_color "$RED" "✗ Error: Repository cloned but publish.py not found"
-                            exit 1
-                        fi
-                    else
-                        print_color "$RED" "✗ Failed to clone repository"
-                        print_color "$RED" "  Please check your internet connection and try again"
-                        exit 1
-                    fi
-                fi
-            else
-                print_color "$RED" "✗ Git is not installed. This should not happen."
-                exit 1
-            fi
-        fi
+# Resolve the existing installation or a new, unoccupied target.
+locate_repository() {
+    if [ -z "$SCRIPT_DIR" ] && [ -f "$PWD/publish.py" ]; then
+        SCRIPT_DIR="$PWD"
+        return
+    fi
+    if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/publish.py" ]; then
+        return
+    fi
+
+    local target="$PWD/raspberry_ninja"
+    if [ -f "$target/publish.py" ]; then
+        SCRIPT_DIR="$target"
+    elif [ -e "$target" ] || [ -L "$target" ]; then
+        print_color "$RED" "Cannot install: $target already exists but does not contain publish.py."
+        print_color "$YELLOW" "Back up your files and retry from a different directory. This installer will not overwrite the existing path."
+        return 1
     else
-        # SCRIPT_DIR was already set (running from downloaded script)
-        # Verify it's actually the raspberry_ninja directory
-        if [ ! -f "$SCRIPT_DIR/publish.py" ]; then
-            # Not in the right directory, find or clone
-            print_color "$YELLOW" "Current directory is not the Raspberry Ninja repository..."
-            
-            # Check if raspberry_ninja exists in current directory
-            if [ -f "$(pwd)/raspberry_ninja/publish.py" ]; then
-                SCRIPT_DIR="$(pwd)/raspberry_ninja"
-                print_color "$GREEN" "✓ Found existing installation at: $SCRIPT_DIR"
-            else
-                # Need to clone the repository to current directory
-                print_color "$YELLOW" "Cloning Raspberry Ninja to current directory..."
-                
-                # Clone to current directory
-                INSTALL_DIR="$(pwd)/raspberry_ninja"
-                
-                # Clone the repository
-                print_color "$YELLOW" "Cloning repository to $INSTALL_DIR..."
-                if command -v git &> /dev/null; then
-                    # Check if directory already exists
-                    if [ -d "$INSTALL_DIR" ]; then
-                        SCRIPT_DIR="$INSTALL_DIR"
-                        print_color "$YELLOW" "Directory $INSTALL_DIR already exists. Checking for updates..."
-                        
-                        # Check if it's a git repository
-                        if [ -d "$INSTALL_DIR/.git" ]; then
-                            # Pull latest changes
-                            cd "$INSTALL_DIR"
-                            if git pull origin main; then
-                                print_color "$GREEN" "✓ Updated to latest version"
-                            else
-                                print_color "$YELLOW" "⚠ Could not update (may have local changes)"
-                            fi
-                            cd - > /dev/null
-                        else
-                            print_color "$YELLOW" "⚠ Not a git repository, using as-is"
-                        fi
-                        
-                        # Verify it's a valid installation
-                        if [ -f "$SCRIPT_DIR/publish.py" ]; then
-                            print_color "$GREEN" "✓ Using existing installation at: $SCRIPT_DIR"
-                        else
-                            print_color "$YELLOW" "⚠ Directory exists but publish.py not found. Attempting fresh clone..."
-                            # Try to clone into a temp dir and move files
-                            TEMP_DIR="$(mktemp -d)"
-                            if git clone https://github.com/steveseguin/raspberry_ninja.git "$TEMP_DIR/raspberry_ninja"; then
-                                cp -r "$TEMP_DIR/raspberry_ninja/"* "$INSTALL_DIR/" 2>/dev/null || true
-                                cp -r "$TEMP_DIR/raspberry_ninja/".* "$INSTALL_DIR/" 2>/dev/null || true
-                                rm -rf "$TEMP_DIR"
-                                print_color "$GREEN" "✓ Repository files copied to: $SCRIPT_DIR"
-                            else
-                                rm -rf "$TEMP_DIR"
-                                print_color "$RED" "✗ Failed to get repository files"
-                                exit 1
-                            fi
-                        fi
-                    else
-                        if git clone https://github.com/steveseguin/raspberry_ninja.git "$INSTALL_DIR"; then
-                            SCRIPT_DIR="$INSTALL_DIR"
-                            print_color "$GREEN" "✓ Repository cloned successfully to: $SCRIPT_DIR"
-                        else
-                            print_color "$RED" "✗ Failed to clone repository"
-                            print_color "$RED" "  Please check your internet connection and try again"
-                            exit 1
-                        fi
-                    fi
-                else
-                    print_color "$RED" "✗ Git is not installed. This should not happen."
-                    exit 1
-                fi
-            fi
+        SCRIPT_DIR="$target"
+    fi
+}
+
+setup_repository() {
+    # Recheck after installing dependencies, in case the target changed.
+    locate_repository || return 1
+    if [ -f "$SCRIPT_DIR/publish.py" ]; then
+        print_color "$GREEN" "✓ Using existing installation at: $SCRIPT_DIR"
+    else
+        print_color "$YELLOW" "Cloning Raspberry Ninja to $SCRIPT_DIR..."
+        if ! git clone https://github.com/steveseguin/raspberry_ninja.git "$SCRIPT_DIR"; then
+            print_color "$RED" "✗ Failed to clone repository"
+            return 1
         fi
+        if [ ! -f "$SCRIPT_DIR/publish.py" ]; then
+            print_color "$RED" "✗ Error: Repository cloned but publish.py not found"
+            return 1
+        fi
+        print_color "$GREEN" "✓ Repository cloned successfully to: $SCRIPT_DIR"
     fi
-    
-    # Now set the config file location
     CONFIG_FILE="$SCRIPT_DIR/config.json"
-    
-    # Final verification
-    if [ ! -f "$SCRIPT_DIR/publish.py" ]; then
-        print_color "$RED" "✗ Error: publish.py not found in $SCRIPT_DIR"
-        print_color "$RED" "  Something went wrong during setup"
-        exit 1
-    fi
 }
 
 # Detect platform and system information
@@ -1138,6 +1010,9 @@ main() {
         exit 0
     fi
     
+    # Refuse an occupied, incomplete target before changing system packages.
+    locate_repository || return 1
+
     if [[ "$DISTRO" = arch || " ${ID_LIKE:-} " = *" arch "* ]]; then
         # Install Git and the runtime together in one pacman transaction.
         install_arch_dependencies
