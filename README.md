@@ -1,3 +1,16 @@
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+**Table of Contents**
+
+- [Raspberry Ninja](#raspberry-ninja)
+  - [Install](#install)
+  - [Try a stream](#try-a-stream)
+  - [Use a camera or TV](#use-a-camera-or-tv)
+  - [Updating](#updating)
+  - [Help](#help)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
+
 # Raspberry Ninja
 
 Stream a Raspberry Pi camera, USB webcam or HDMI capture card to a browser or OBS over WebRTC. Raspberry Ninja uses [VDO.Ninja](https://vdo.ninja/) and GStreamer to send low-latency video and audio without running a browser on the Pi.
