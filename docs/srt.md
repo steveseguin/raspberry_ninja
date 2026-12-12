@@ -59,14 +59,16 @@ URLs accept `mode`, `latency`, `streamid`, `passphrase` and `pbkeylen` (16, 24 o
 
 ## Send video from another program
 
-If a program writes H.264 to standard output, send it directly to the SRT receiver without another video encode.
+To pipe an H.264 clip into SRT without re-encoding the video, send it as MPEG-TS so the source timestamps reach Raspberry Ninja.
 
 ```bash
-ffmpeg -re -i clip.mp4 -an -c:v copy -bsf:v h264_mp4toannexb -f h264 - | \
-  python3 publish.py --pipein h264 --noaudio --srt "srt://127.0.0.1:9000"
+ffmpeg -re -i clip.mp4 -an -c:v copy -f mpegts - | \
+  python3 publish.py --pipein mpegts --noaudio --srt "srt://127.0.0.1:9000"
 ```
 
-Use an H.264 clip for this example. For H.264 and audio in an MPEG transport stream, use `--pipein mpegts`. Use `--pipein auto` to decode and re-encode. For raw frames, match the source exactly, for example `--pipein raw --format NV12 --width 640 --height 360 --framerate 15 --noaudio`.
+For a clip with audio, use `-c:a aac` instead of `-an` and omit `--noaudio`. Programs that only output raw H.264 can use `--pipein h264 --noaudio`, but that pipe does not carry the original presentation timestamps. Use MPEG-TS for variable-frame-rate clips or when recording with `--save`.
+
+Use `--pipein auto` to decode and re-encode. For raw frames, match the source exactly, for example `--pipein raw --format NV12 --width 640 --height 360 --framerate 15 --noaudio`.
 
 ## Bring an SRT encoder into VDO.Ninja
 
