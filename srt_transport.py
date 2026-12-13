@@ -214,6 +214,34 @@ def prepare_live_listener(Gst, pipe, sink):
     sink.connect("caller-added", on_caller_added)
 
 
+def _finish_srtla_recording(Gst, pipe, bus, recording, deadline):
+    """Wait for the local file sink, not for a failed network sink to drain."""
+    pipe.set_property("message-forward", True)
+    if deadline is None:
+        deadline = time.monotonic() + 3
+        pipe.call_async(lambda pipeline: pipeline.send_event(Gst.Event.new_eos()))
+    mux = pipe.get_by_name("mux")
+    mask = Gst.MessageType.ERROR | Gst.MessageType.EOS | Gst.MessageType.ELEMENT
+    while (remaining := deadline - time.monotonic()) > 0:
+        msg = bus.timed_pop_filtered(min(200 * Gst.MSECOND, int(remaining * Gst.SECOND)), mask)
+        if not msg:
+            continue
+        if msg.type == Gst.MessageType.EOS and msg.src == pipe:
+            return True
+        if msg.type == Gst.MessageType.ERROR and (msg.src == recording or (mux is not None and msg.src == mux)):
+            error, _ = msg.parse_error()
+            print(f"Cannot finish the local recording: {error.message}")
+            return False
+        if msg.type == Gst.MessageType.ELEMENT:
+            info = msg.get_structure()
+            if info and info.has_name("GstBinForwarded"):
+                child = info.get_value("message")
+                if isinstance(child, Gst.Message) and child.type == Gst.MessageType.EOS and child.src == recording:
+                    return True
+    print("Timed out finishing the local recording after SRTLA failure")
+    return False
+
+
 def run_srt_output(Gst, description, output, save, *, live_capture=False):
     """Run the independent MPEG-TS output until EOS, stop or a transport failure."""
     from gi.repository import GLib
@@ -225,6 +253,7 @@ def run_srt_output(Gst, description, output, save, *, live_capture=False):
         return 1
     sink = pipe.get_by_name("srtout")
     bus = pipe.get_bus()
+    recording = pipe.get_by_name("srt_recording_sink") if output.ips and save else None
     helper = None
     stopping = 0
 
@@ -257,6 +286,9 @@ def run_srt_output(Gst, description, output, save, *, live_capture=False):
                 return 128 + stopping
             if helper and helper.poll() is not None:
                 print(f"srtla_send exited ({helper.returncode}). Check the relay and local IPv4 addresses")
+                if recording is not None and result != Gst.StateChangeReturn.FAILURE:
+                    if _finish_srtla_recording(Gst, pipe, bus, recording, deadline):
+                        print("Local recording finalized after SRTLA failure")
                 return 1
             msg = bus.timed_pop_filtered(200 * Gst.MSECOND, Gst.MessageType.ERROR | Gst.MessageType.EOS)
             if msg and msg.type == Gst.MessageType.ERROR:

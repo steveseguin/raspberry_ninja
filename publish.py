@@ -15323,7 +15323,10 @@ async def main():
 
         pipeline_save = ""
         if args.save:
-           pipeline_save = " matroskamux name=mux ! queue ! filesink sync=true location="+str(int(time.time()))+".mkv "
+           srt_recording_name = " name=srt_recording_sink" if srt_output and srt_output.ips else ""
+           pipeline_save = (
+               f" matroskamux name=mux ! queue ! filesink{srt_recording_name} sync=true location={int(time.time())}.mkv "
+           )
 
         if srt_output:
             pipeline_srt = "mpegtsmux name=sendrecv alignment=7 ! srtsink name=srtout"
