@@ -12514,6 +12514,8 @@ class WebRTCClient:
             
     async def send_subprocess_ice(self, stream_id, msg, expected_manager=None):
         """Send an ICE candidate from a subprocess back to the WebSocket peer."""
+        if not self._recorder_signal_is_current(stream_id, msg, expected_manager):
+            return
         candidate = msg.get('candidate')
         sdp_m_line_index = msg.get('sdpMLineIndex', 0)
         session_id = msg.get('session_id')
