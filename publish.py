@@ -7835,6 +7835,16 @@ class WebRTCClient:
         return any(receiver.stage != 'stopped' for key, receiver in
                    list(getattr(self, '_whep_receivers', {}).items()) if key[0] == UUID)
 
+    async def _handle_recording_peer_departure(self, UUID):
+        if UUID in self.uuid_to_stream_id:
+            # Managed cleanup retires room tracking before yielding. Never
+            # repeat it after process shutdown, when a new peer may own UUID.
+            await self._stop_recording_peer(UUID)
+        else:
+            self._close_peer_media(UUID)
+            if (self.room_recording or self.room_ndi or self.room_monitor) and UUID in self.room_streams:
+                await self.cleanup_room_stream(UUID)
+
     async def _stop_recording_peer(self, UUID, expected_manager=None):
         # Retire the old routing atomically before waiting for process shutdown.
         # A new offer can reuse the stream ID (or UUID) during manager.stop().
@@ -12170,12 +12180,7 @@ class WebRTCClient:
                         if not self.single_stream_recording:  # Skip for subprocess recording
                             await self.start_pipeline(UUID)
                     elif msg['request'] == 'cleanup' or msg['request'] == 'bye':
-                        self._close_peer_media(UUID)
-                        if UUID in self.uuid_to_stream_id:
-                            await self._stop_recording_peer(UUID)
-                        # Handle cleanup for recording
-                        if (self.room_recording or self.room_ndi or self.room_monitor) and UUID in self.room_streams:
-                            await self.cleanup_room_stream(UUID)
+                        await self._handle_recording_peer_departure(UUID)
                     elif msg['request'] == "play":
                         # Play request received
                         if 'streamID' in msg:
