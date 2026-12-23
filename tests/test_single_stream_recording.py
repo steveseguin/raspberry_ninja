@@ -106,11 +106,13 @@ class RecorderRetirementTests(unittest.IsolatedAsyncioTestCase):
             pipe=None,
             room_ndi=False,
             room_recording=room,
+            room_monitor=False,
             stream_filter=None,
             room_join_notifications_enabled=False,
             sendMessageAsync=AsyncMock(),
         )
         # Exercise the production methods, including the actual room tracking cleanup.
+        client._stop_recording_peer = MethodType(publish.WebRTCClient._stop_recording_peer, client)
         client.cleanup_room_stream = MethodType(publish.WebRTCClient.cleanup_room_stream, client)
         if hasattr(publish.WebRTCClient, "_cleanup_room_stream_locked"):
             client._cleanup_room_stream_locked = MethodType(publish.WebRTCClient._cleanup_room_stream_locked, client)
@@ -140,8 +142,10 @@ class RecorderRetirementTests(unittest.IsolatedAsyncioTestCase):
         self.install(client, old_uuid, original, "old-session", room)
         # The same stream ID must not be reused until its previous ownership
         # has detached. Simulate the actual offer arriving while finalizing.
-        task = asyncio.create_task(publish.WebRTCClient._stop_recording_peer(
-            client, old_uuid, None if explicit else original))
+        if explicit:
+            task = asyncio.create_task(publish.WebRTCClient._handle_recording_peer_departure(client, old_uuid))
+        else:
+            task = asyncio.create_task(client._stop_recording_peer(old_uuid, original))
         try:
             await asyncio.wait_for(entered.wait(), 2)
             routing_when_stopping = (dict(client.uuid_to_stream_id), dict(client.stream_id_to_uuid),
@@ -231,11 +235,20 @@ class RecorderRetirementTests(unittest.IsolatedAsyncioTestCase):
         manager.stop.assert_awaited_once()
         client.sendMessageAsync.assert_awaited_once_with({"request": "play", "streamID": "camera-hash"})
 
+    async def test_explicit_unmanaged_room_leave_still_removes_tracking(self):
+        client = self.fixture(True)
+        client.room_streams["peer"] = {"streamID": "camera-hash"}
+        client.clients["peer"] = {}
+        await publish.WebRTCClient._handle_recording_peer_departure(client, "peer")
+        self.assertEqual(client.room_streams, {})
+        self.assertEqual(client.clients, {})
+        client._close_peer_media.assert_called_once_with("peer")
+
     async def test_explicit_room_leave_removes_tracking_and_client(self):
         client = self.fixture(True)
         manager = SimpleNamespace(stop=AsyncMock())
         self.install(client, "peer", manager, "session", True)
-        await publish.WebRTCClient._stop_recording_peer(client, "peer")
+        await publish.WebRTCClient._handle_recording_peer_departure(client, "peer")
         self.assertEqual(client.room_streams, {})
         self.assertEqual(client.clients, {})
         self.assertEqual(client.subprocess_managers, {})
