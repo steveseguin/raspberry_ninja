@@ -210,7 +210,7 @@ class RecorderRetirementTests(unittest.IsolatedAsyncioTestCase):
             self.install(client, "peer", replacement, "new-session", True)
         await asyncio.wait_for(task, 2)
         self.assertIs(client.subprocess_managers["camera-hash"], replacement)
-        self.assertEqual(client.room_streams["peer"]["streamID"], "camera-hash")
+        self.assertEqual(client.room_streams.get("peer", {}).get("streamID"), "camera-hash")
         original.stop.assert_not_awaited()
         replacement.stop.assert_not_awaited()
 
