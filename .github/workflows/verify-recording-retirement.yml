@@ -1,0 +1,49 @@
+name: Verify recording retirement (scratch only)
+on:
+  push:
+    branches: [dot/verify-recording-retirement]
+permissions:
+  contents: read
+jobs:
+  exact-source:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exact source fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin 94cb642b0def3518d9159c45c88d083382ec1cf7
+          git cat-file blob 94cb642b0def3518d9159c45c88d083382ec1cf7:publish.py > /tmp/stock.py
+          git cat-file blob HEAD:publish.py > /tmp/candidate.py
+          git cat-file blob HEAD:tests/test_single_stream_recording.py > /tmp/tests.py
+          echo "Candidate app and test blobs:"
+          git rev-parse HEAD:publish.py HEAD:tests/test_single_stream_recording.py
+          python -m py_compile /tmp/stock.py /tmp/candidate.py /tmp/tests.py
+          cat > /tmp/retire.py <<'PY'
+          import ast, asyncio, sys, types, unittest
+          tree = ast.parse(open(sys.argv[1]).read(), feature_version=(3,9))
+          cls = next(x for x in tree.body if isinstance(x, ast.ClassDef) and x.name == 'WebRTCClient')
+          names = {'_stop_recording_peer','cleanup_room_stream','_cleanup_room_stream_locked',
+                   'route_single_stream_recording_offer','handle_subprocess_offer','handle_new_room_stream'}
+          cls.body = [x for x in cls.body if isinstance(x,(ast.FunctionDef,ast.AsyncFunctionDef)) and x.name in names]
+          cls.bases,cls.keywords,cls.decorator_list=[],[],[]
+          publish = types.ModuleType('publish')
+          publish.__dict__.update(asyncio=asyncio,printc=lambda *a,**k:None)
+          exec(compile(ast.Module(body=[cls], type_ignores=[]), sys.argv[1], 'exec'),publish.__dict__)
+          sys.modules['publish']=publish
+          sys.modules['webrtc_subprocess_glib']=types.ModuleType('webrtc_subprocess_glib')
+          test = types.ModuleType('test')
+          exec(compile(open('/tmp/tests.py').read(), '/tmp/tests.py','exec'),test.__dict__)
+          suite = unittest.defaultTestLoader.loadTestsFromTestCase(test.RecorderRetirementTests)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          print(f'Retirement receipt: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors')
+          if 'stock' in sys.argv[1]:
+              assert result.testsRun == 8 and len(result.failures) >= 5 and not result.errors
+          else:
+              assert result.testsRun == 8 and result.wasSuccessful()
+          PY
+          python /tmp/retire.py /tmp/stock.py
+          python /tmp/retire.py /tmp/candidate.py
