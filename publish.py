@@ -12424,8 +12424,8 @@ class WebRTCClient:
             printc(f"[{stream_id}] Using HLS recording format (audio+video muxing)", "0FF")
 
         manager = WebRTCSubprocessManager(stream_id, config)
-        manager.on_message('sdp', lambda msg: asyncio.create_task(self.send_subprocess_sdp(stream_id, msg)))
-        manager.on_message('ice', lambda msg: asyncio.create_task(self.send_subprocess_ice(stream_id, msg)))
+        manager.on_message('sdp', lambda msg: asyncio.create_task(self.send_subprocess_sdp(stream_id, msg, expected_manager=manager)))
+        manager.on_message('ice', lambda msg: asyncio.create_task(self.send_subprocess_ice(stream_id, msg, expected_manager=manager)))
         manager.on_message('connection_state', lambda msg: printc(f"[{stream_id}] State: {msg.get('state', 'N/A')}", "77F"))
         manager.on_message('ice_state', lambda msg: printc(f"[{stream_id}] ICE: {msg.get('state', 'N/A')}", "77F"))
         manager.on_message('peer_left', lambda msg: asyncio.create_task(self._stop_recording_peer(uuid, manager)))
@@ -12466,8 +12466,24 @@ class WebRTCClient:
         await self.handle_subprocess_offer(stream_id, offer_sdp, session_id)
         return True
             
-    async def send_subprocess_sdp(self, stream_id, msg):
+    def _recorder_signal_is_current(self, stream_id, msg, expected_manager):
+        # IPC handlers schedule separate tasks; the original recorder can be
+        # retired before those tasks run. Never route its late SDP/ICE to a
+        # replacement that happens to reuse the same stream ID.
+        if expected_manager is None:
+            return True
+        if self.subprocess_managers.get(stream_id) is not expected_manager:
+            return False
+        session = msg.get('session_id')
+        current_session = expected_manager.session_id
+        # Some existing subprocess messages omit the session. Preserve their
+        # behavior for the current manager, but reject a known obsolete one.
+        return not (session and current_session and session != current_session)
+
+    async def send_subprocess_sdp(self, stream_id, msg, expected_manager=None):
         """Send SDP (answer) from a subprocess back to the WebSocket peer."""
+        if not self._recorder_signal_is_current(stream_id, msg, expected_manager):
+            return
         sdp_type = msg.get('sdp_type')
         sdp = msg.get('sdp')
         session_id = msg.get('session_id')
@@ -12496,7 +12512,7 @@ class WebRTCClient:
                 printc(f"[{stream_id}] WARNING: No session ID for answer!", "F70")
             await self.sendMessageAsync(message)
             
-    async def send_subprocess_ice(self, stream_id, msg):
+    async def send_subprocess_ice(self, stream_id, msg, expected_manager=None):
         """Send an ICE candidate from a subprocess back to the WebSocket peer."""
         candidate = msg.get('candidate')
         sdp_m_line_index = msg.get('sdpMLineIndex', 0)
