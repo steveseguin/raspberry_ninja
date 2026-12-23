@@ -1,55 +1,138 @@
-name: Verify recording retirement (scratch only)
+name: Verify recording shutdown and retirement (scratch only)
+
 on:
   push:
     branches: [dot/verify-recording-retirement]
+
 permissions:
   contents: read
+
 jobs:
-  exact-source:
-    runs-on: ubuntu-24.04
+  compatibility:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Bookworm / Python 3.11 / GStreamer 1.22
+            image: debian:bookworm
+
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Exact source fixture
+
+      - name: Install runtime dependencies
+        shell: bash
+        run: |
+          apt_sources=()
+          if [ "${{ matrix.image }}" = "debian:bullseye" ]; then
+            # Bullseye LTS ended 2026-08-31. Freeze this legacy compatibility
+            # fixture at the final LTS snapshot; signature verification stays on.
+            mkdir -p /tmp/bullseye-sourceparts
+            cat > /tmp/bullseye-sources.list <<'EOF'
+          deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20260901T000000Z/ bullseye main
+          deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20260901T000000Z/ bullseye-security main
+          EOF
+            apt_sources=(-o Dir::Etc::sourcelist=/tmp/bullseye-sources.list -o Dir::Etc::sourceparts=/tmp/bullseye-sourceparts)
+          fi
+          # Refresh package indexes on every attempt: security mirrors can rotate
+          # package versions between update and install. Never drop legacy coverage.
+          for attempt in 1 2 3; do
+            if apt-get "${apt_sources[@]}" -o Acquire::Retries=3 -o Acquire::http::No-Cache=true -o APT::Update::Error-Mode=any update &&
+            DEBIAN_FRONTEND=noninteractive apt-get "${apt_sources[@]}" install -y --no-install-recommends \
+              ca-certificates git \
+              python3 \
+              python3-aiohttp \
+              python3-cryptography \
+              python3-gi \
+              python3-websockets \
+              gir1.2-gstreamer-1.0 \
+              gir1.2-gst-plugins-base-1.0 \
+              gir1.2-gst-plugins-bad-1.0 \
+              gstreamer1.0-libav \
+              gstreamer1.0-nice \
+              gstreamer1.0-plugins-bad \
+              gstreamer1.0-plugins-base \
+              gstreamer1.0-plugins-good \
+              gstreamer1.0-plugins-ugly \
+              gstreamer1.0-tools; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Runtime dependency installation failed after three fresh-index attempts"
+              exit 1
+            fi
+            apt-get clean
+            sleep 10
+          done
+
+      - name: Record compatibility environment
+        shell: bash
+        run: |
+          cat /etc/os-release
+          /usr/bin/python3 --version
+          gst-launch-1.0 --version
+
+      - name: Verify exact two-draft composition and run recording tests
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --depth=1 origin 7018fb4cadc4f257441446d3533eea3b3355ef1e
-          git cat-file blob 7018fb4cadc4f257441446d3533eea3b3355ef1e:publish.py > /tmp/stock.py
-          git cat-file blob HEAD:publish.py > /tmp/candidate.py
-          git cat-file blob HEAD:tests/test_single_stream_recording.py > /tmp/tests.py
-          echo "Candidate app and test blobs:"
-          git rev-parse HEAD:publish.py HEAD:tests/test_single_stream_recording.py
-          python -m py_compile /tmp/stock.py /tmp/candidate.py /tmp/tests.py
-          cat > /tmp/retire.py <<'PY'
-          import ast, asyncio, sys, types, unittest
-          tree = ast.parse(open(sys.argv[1]).read(), feature_version=(3,9))
-          cls = next(x for x in tree.body if isinstance(x, ast.ClassDef) and x.name == 'WebRTCClient')
-          names = {'_stop_recording_peer','cleanup_room_stream','_cleanup_room_stream_locked',
-                   'route_single_stream_recording_offer','handle_subprocess_offer','handle_new_room_stream','_handle_recording_peer_departure'}
-          if not any(isinstance(x,ast.AsyncFunctionDef) and x.name=='_handle_recording_peer_departure' for x in cls.body):
-              # Execute the exact pre-fix WSS branch statements with the same method fixture.
-              old = next(n for n in ast.walk(cls) if isinstance(n,ast.If) and ast.unparse(n.test)=="msg['request'] == 'cleanup' or msg['request'] == 'bye'")
-              helper = ast.parse('async def _handle_recording_peer_departure(self, UUID): pass').body[0]
-              helper.body = old.body
-              cls.body.append(helper)
-          cls.body = [x for x in cls.body if isinstance(x,(ast.FunctionDef,ast.AsyncFunctionDef)) and x.name in names]
-          cls.bases,cls.keywords,cls.decorator_list=[],[],[]
-          publish = types.ModuleType('publish')
-          publish.__dict__.update(asyncio=asyncio,printc=lambda *a,**k:None)
-          exec(compile(ast.Module(body=[cls], type_ignores=[]), sys.argv[1], 'exec'),publish.__dict__)
-          sys.modules['publish']=publish
-          sys.modules['webrtc_subprocess_glib']=types.ModuleType('webrtc_subprocess_glib')
-          test = types.ModuleType('test')
-          exec(compile(open('/tmp/tests.py').read(), '/tmp/tests.py','exec'),test.__dict__)
-          suite = unittest.defaultTestLoader.loadTestsFromTestCase(test.RecorderRetirementTests)
-          result = unittest.TextTestRunner(verbosity=2).run(suite)
-          print(f'Retirement receipt: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors')
-          if 'stock' in sys.argv[1]:
-              assert result.testsRun == 9 and len(result.failures) == 1 and not result.errors
-          else:
-              assert result.testsRun == 9 and result.wasSuccessful()
+          git init /tmp/compose
+          cd /tmp/compose
+          git remote add origin https://github.com/steveseguin/raspberry_ninja.git
+          git fetch --depth=1 --no-tags origin 94cb642b0def3518d9159c45c88d083382ec1cf7 4f94ca2dcfced9f67eb72acf4102518cd3ef6674 2198f18285196c43d8a5af6826c0db896b3d2d91 939fe1db37df1b606291ca6825f1110205c92b20
+          git checkout --detach 94cb642b0def3518d9159c45c88d083382ec1cf7
+          git diff --binary 4f94ca2dcfced9f67eb72acf4102518cd3ef6674 2198f18285196c43d8a5af6826c0db896b3d2d91 > /tmp/pr58.patch
+          git diff --binary 94cb642b0def3518d9159c45c88d083382ec1cf7 939fe1db37df1b606291ca6825f1110205c92b20 > /tmp/pr76.patch
+          test "$(git diff --name-only 4f94ca2dcfced9f67eb72acf4102518cd3ef6674 2198f18285196c43d8a5af6826c0db896b3d2d91)" = $'tests/test_single_stream_recording.py\nwebrtc_subprocess_glib.py'
+          test "$(git diff --name-only 94cb642b0def3518d9159c45c88d083382ec1cf7 939fe1db37df1b606291ca6825f1110205c92b20)" = $'publish.py\ntests/test_single_stream_recording.py'
+          # Owner main retained the two #58 base blobs exactly.
+          for file in tests/test_single_stream_recording.py webrtc_subprocess_glib.py; do
+            test "$(git rev-parse 4f94ca2dcfced9f67eb72acf4102518cd3ef6674:$file)" = "$(git rev-parse 94cb642b0def3518d9159c45c88d083382ec1cf7:$file)"
+          done
+          export GIT_INDEX_FILE=/tmp/compose.index
+          git read-tree 94cb642b0def3518d9159c45c88d083382ec1cf7
+          git apply --cached --check /tmp/pr58.patch
+          git apply --cached /tmp/pr58.patch
+          for file in tests/test_single_stream_recording.py webrtc_subprocess_glib.py; do
+            test "$(git rev-parse :$file)" = "$(git rev-parse 2198f18285196c43d8a5af6826c0db896b3d2d91:$file)"
+          done
+          git read-tree 94cb642b0def3518d9159c45c88d083382ec1cf7
+          git apply --cached --check /tmp/pr76.patch
+          git apply --cached /tmp/pr76.patch
+          for file in publish.py tests/test_single_stream_recording.py; do
+            test "$(git rev-parse :$file)" = "$(git rev-parse 939fe1db37df1b606291ca6825f1110205c92b20:$file)"
+          done
+          git apply --cached --check --exclude=tests/test_single_stream_recording.py /tmp/pr58.patch
+          git apply --cached --exclude=tests/test_single_stream_recording.py /tmp/pr58.patch
+          test "$(git rev-parse :publish.py)" = "$(git rev-parse 939fe1db37df1b606291ca6825f1110205c92b20:publish.py)"
+          test "$(git rev-parse :webrtc_subprocess_glib.py)" = "$(git rev-parse 2198f18285196c43d8a5af6826c0db896b3d2d91:webrtc_subprocess_glib.py)"
+          git cat-file blob 94cb642b0def3518d9159c45c88d083382ec1cf7:tests/test_single_stream_recording.py > /tmp/baseline
+          git cat-file blob 2198f18285196c43d8a5af6826c0db896b3d2d91:tests/test_single_stream_recording.py > /tmp/finalization
+          git cat-file blob 939fe1db37df1b606291ca6825f1110205c92b20:tests/test_single_stream_recording.py > /tmp/retirement
+          /usr/bin/python3 - <<'PY'
+          from pathlib import Path
+          import ast
+          base, f, r = [Path('/tmp/'+p).read_bytes() for p in ('baseline','finalization','retirement')]
+          guard=b'if __name__ == "__main__":'
+          assert all(z.count(guard)==1 for z in (base,f,r))
+          start=f.index(b'class RecordingFinalizationTests(')
+          block=f[start:f.index(guard)]
+          assert f[:start]+f[f.index(guard):] == base
+          start=r.index(b'class RecorderRetirementTests(')
+          retirement=r[start:r.index(guard)]
+          assert r[:start]+r[r.index(guard):] == base.replace(b'import unittest\n',b'import asyncio\nimport unittest\n',1).replace(b'from types import SimpleNamespace',b'from types import MethodType, SimpleNamespace',1)
+          merged=r[:r.index(guard)]+block+r[r.index(guard):]
+          assert merged.count(guard)==1 and merged.count(block)==1 and merged.count(retirement)==1
+          assert merged.replace(block,b'',1)==r
+          ast.parse(merged,feature_version=(3,9))
+          Path('tests/test_single_stream_recording.py').write_bytes(merged)
+          print('Exact original patches reconstructed; both test classes and one guard retained.')
           PY
-          python /tmp/retire.py /tmp/stock.py
-          python /tmp/retire.py /tmp/candidate.py
+          git add tests/test_single_stream_recording.py
+          git checkout-index -f -- publish.py webrtc_subprocess_glib.py tests/test_single_stream_recording.py
+          echo "Composed tree: $(git write-tree)"
+          git diff --cached --stat 94cb642b0def3518d9159c45c88d083382ec1cf7
+          /usr/bin/python3 -m py_compile publish.py webrtc_subprocess_glib.py tests/test_single_stream_recording.py
+          /usr/bin/python3 -m unittest discover -s tests -p test_single_stream_recording.py -v
