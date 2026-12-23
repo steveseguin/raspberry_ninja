@@ -15,10 +15,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --depth=1 --no-tags origin 94cb642b0def3518d9159c45c88d083382ec1cf7 08b99353c869992a9ae28fa2e96b00335c048982
+          git fetch --depth=1 --no-tags origin 94cb642b0def3518d9159c45c88d083382ec1cf7 ecb1f1ce0cdfba2597158871644d43197f332b98
           git cat-file blob 94cb642b0def3518d9159c45c88d083382ec1cf7:publish.py > /tmp/stock.py
-          git cat-file blob 08b99353c869992a9ae28fa2e96b00335c048982:publish.py > /tmp/candidate.py
-          git cat-file blob 08b99353c869992a9ae28fa2e96b00335c048982:tests/test_recorder_signaling.py > /tmp/test_signaling.py
+          git cat-file blob ecb1f1ce0cdfba2597158871644d43197f332b98:publish.py > /tmp/candidate.py
+          git cat-file blob ecb1f1ce0cdfba2597158871644d43197f332b98:tests/test_recorder_signaling.py > /tmp/test_signaling.py
           python -m py_compile /tmp/stock.py /tmp/candidate.py /tmp/test_signaling.py
           cat > /tmp/validate.py <<'PY'
           import ast, asyncio, sys, types, unittest, time
