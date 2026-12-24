@@ -12578,20 +12578,38 @@ class WebRTCClient:
 
         printc(f"New peer '{uuid}' with stream '{stream_id}' joined room via {source}.", "7FF")
         
+        retry_recorder = False
         async with self.room_streams_lock:
-            if stream_id in [s['streamID'] for s in self.room_streams.values()]:
-                 printc(f"[{stream_id}] ⚠️ Already tracking this stream. Ignoring.", "FF0")
-                 return
-            self.room_streams[uuid] = {'streamID': stream_id, 'recording': False}
+            for tracked_uuid, tracked_stream in self.room_streams.items():
+                if tracked_stream['streamID'] != stream_id:
+                    continue
+                if (tracked_uuid == uuid and (self.room_recording or self.room_ndi)
+                        and tracked_stream.pop('recorder_start_failed', False)):
+                    retry_recorder = True
+                    break
+                printc(f"[{stream_id}] ⚠️ Already tracking this stream. Ignoring.", "FF0")
+                return
+            else:
+                tracked_stream = {'streamID': stream_id, 'recording': False}
+                self.room_streams[uuid] = tracked_stream
 
-        if self.room_join_notifications_enabled:
+        if not retry_recorder and self.room_join_notifications_enabled:
             self._queue_background_task(
                 self._dispatch_room_join_notifications(stream_id, uuid, source),
                 f"room join notify {stream_id}",
             )
 
         if self.room_recording or self.room_ndi:
-            await self.create_subprocess_recorder(stream_id, uuid)
+            try:
+                await self.create_subprocess_recorder(stream_id, uuid)
+            finally:
+                # A failed start must not make later announcements permanently
+                # skip this recorder. Retain room membership (and notification
+                # dedup), but only mark the exact reservation still in place.
+                async with self.room_streams_lock:
+                    if (self.room_streams.get(uuid) is tracked_stream
+                            and stream_id not in self.subprocess_managers):
+                        tracked_stream['recorder_start_failed'] = True
     
     def on_new_stream_room(self, client, pad):
         """Handle new stream pad for room recording"""
