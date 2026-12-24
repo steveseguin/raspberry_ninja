@@ -81,9 +81,13 @@ jobs:
           BASE=94cb642b0def3518d9159c45c88d083382ec1cf7
           P76=939fe1db37df1b606291ca6825f1110205c92b20
           P77=ecb1f1ce0cdfba2597158871644d43197f332b98
-          git fetch --depth=1 --no-tags origin "$BASE" "$P76" "$P77"
-          cp publish.py /tmp/candidate-publish.py
-          git cat-file blob "$BASE:publish.py" > publish.py
+          git init /tmp/start-check
+          cd /tmp/start-check
+          git remote add origin https://github.com/steveseguin/raspberry_ninja.git
+          git fetch --depth=1 --no-tags origin "$BASE" "$P76" "$P77" "$GITHUB_SHA"
+          git checkout --detach "$BASE"
+          git cat-file blob "$GITHUB_SHA:publish.py" > /tmp/candidate-publish.py
+          git cat-file blob "$GITHUB_SHA:tests/test_room_recorder_start.py" > tests/test_room_recorder_start.py
           if /usr/bin/python3 -m unittest discover -s tests -p test_room_recorder_start.py -v >/tmp/stock.log 2>&1; then
             cat /tmp/stock.log
             exit 1
