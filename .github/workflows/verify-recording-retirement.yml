@@ -1,127 +1,96 @@
-name: Verify failed room recorder retry (scratch only)
-
+name: Verify completed record web Stop recovery offline
 on:
   push:
     branches: [dot/verify-recording-retirement]
-
 permissions:
   contents: read
-
 jobs:
-  compatibility:
-    name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
-    container: ${{ matrix.image }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Bookworm / Python 3.11 / GStreamer 1.22
-            image: debian:bookworm
-
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Install runtime dependencies
-        shell: bash
-        run: |
-          apt_sources=()
-          if [ "${{ matrix.image }}" = "debian:bullseye" ]; then
-            # Bullseye LTS ended 2026-08-31. Freeze this legacy compatibility
-            # fixture at the final LTS snapshot; signature verification stays on.
-            mkdir -p /tmp/bullseye-sourceparts
-            cat > /tmp/bullseye-sources.list <<'EOF'
-          deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20260901T000000Z/ bullseye main
-          deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20260901T000000Z/ bullseye-security main
-          EOF
-            apt_sources=(-o Dir::Etc::sourcelist=/tmp/bullseye-sources.list -o Dir::Etc::sourceparts=/tmp/bullseye-sourceparts)
-          fi
-          # Refresh package indexes on every attempt: security mirrors can rotate
-          # package versions between update and install. Never drop legacy coverage.
-          for attempt in 1 2 3; do
-            if apt-get "${apt_sources[@]}" -o Acquire::Retries=3 -o Acquire::http::No-Cache=true -o APT::Update::Error-Mode=any update &&
-            DEBIAN_FRONTEND=noninteractive apt-get "${apt_sources[@]}" install -y --no-install-recommends \
-              ca-certificates git \
-              python3 \
-              python3-aiohttp \
-              python3-cryptography \
-              python3-gi \
-              python3-websockets \
-              gir1.2-gstreamer-1.0 \
-              gir1.2-gst-plugins-base-1.0 \
-              gir1.2-gst-plugins-bad-1.0 \
-              gstreamer1.0-libav \
-              gstreamer1.0-nice \
-              gstreamer1.0-plugins-bad \
-              gstreamer1.0-plugins-base \
-              gstreamer1.0-plugins-good \
-              gstreamer1.0-plugins-ugly \
-              gstreamer1.0-tools; then
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::Runtime dependency installation failed after three fresh-index attempts"
-              exit 1
-            fi
-            apt-get clean
-            sleep 10
-          done
-
-      - name: Record compatibility environment
-        shell: bash
-        run: |
-          cat /etc/os-release
-          /usr/bin/python3 --version
-          gst-launch-1.0 --version
-
-      - name: Exact stock/candidate and existing recorder composition
+      - name: Exercise exact monitor and web Stop functions with mocked process and file boundaries
         shell: bash
         run: |
           set -euo pipefail
-          BASE=94cb642b0def3518d9159c45c88d083382ec1cf7
-          P76=939fe1db37df1b606291ca6825f1110205c92b20
-          P77=ecb1f1ce0cdfba2597158871644d43197f332b98
-          git init /tmp/start-check
-          cd /tmp/start-check
+          git init
           git remote add origin https://github.com/steveseguin/raspberry_ninja.git
-          git fetch --depth=1 --no-tags origin "$BASE" "$P76" "$P77" "$GITHUB_SHA"
-          git checkout --detach "$BASE"
-          git cat-file blob "$GITHUB_SHA:publish.py" > /tmp/candidate-publish.py
-          git cat-file blob "$GITHUB_SHA:tests/test_room_recorder_start.py" > tests/test_room_recorder_start.py
-          if /usr/bin/python3 -m unittest discover -s tests -p test_room_recorder_start.py -v >/tmp/stock.log 2>&1; then
-            cat /tmp/stock.log
-            exit 1
-          fi
-          cat /tmp/stock.log
-          grep -F 'FAILED (failures=5)' /tmp/stock.log
-          cp /tmp/candidate-publish.py publish.py
-          /usr/bin/python3 -m py_compile publish.py tests/test_room_recorder_start.py
-          /usr/bin/python3 -m unittest discover -s tests -p test_room_recorder_start.py -v
-          # Compose exact #76/#77 source hunks with our new isolated change.
-          export GIT_INDEX_FILE=/tmp/start-composition.index
-          git diff --binary "$BASE" "$P76" -- publish.py > /tmp/p76.patch
-          git diff --binary "$BASE" "$P77" -- publish.py > /tmp/p77.patch
-          git diff --binary "$BASE" "$GITHUB_SHA" -- publish.py > /tmp/new.patch
-          git read-tree "$BASE"
-          git apply --cached --check /tmp/p76.patch
-          git apply --cached /tmp/p76.patch
-          test "$(git rev-parse :publish.py)" = "$(git rev-parse "$P76:publish.py")"
-          git apply --cached --check /tmp/p77.patch
-          git apply --cached /tmp/p77.patch
-          git cat-file blob :publish.py >/tmp/previous-compose
-          echo "Prior composed publish.py: $(git hash-object /tmp/previous-compose)"
-          git apply --cached --check /tmp/new.patch
-          git apply --cached /tmp/new.patch
-          git cat-file blob :publish.py >publish.py
-          echo "Combined publish.py: $(git hash-object publish.py)"
-          git apply --cached --reverse /tmp/new.patch
-          git cat-file blob :publish.py >/tmp/reverse
-          cmp /tmp/reverse /tmp/previous-compose
-          git apply --cached /tmp/new.patch
-          test "$(git rev-parse :publish.py)" = "$(git hash-object publish.py)"
-          git cat-file blob "$P76:tests/test_single_stream_recording.py" > tests/test_single_stream_recording.py
-          git cat-file blob "$P77:tests/test_recorder_signaling.py" > tests/test_recorder_signaling.py
-          /usr/bin/python3 -m py_compile publish.py tests/test_room_recorder_start.py
-          /usr/bin/python3 -m unittest discover -s tests -p test_room_recorder_start.py -v
-          /usr/bin/python3 -m unittest discover -s tests -p test_single_stream_recording.py -v
-          /usr/bin/python3 -m unittest discover -s tests -p test_recorder_signaling.py -v
+          git config remote.origin.promisor true
+          git config remote.origin.partialclonefilter blob:none
+          git fetch --no-tags --depth=1 --filter=blob:none origin 94cb642b0def3518d9159c45c88d083382ec1cf7 f512bc03b5f5b6610e8ff1d72364d5f986dad7cd
+          git cat-file blob 94cb642b0def3518d9159c45c88d083382ec1cf7:record.py > stock.py
+          git cat-file blob f512bc03b5f5b6610e8ff1d72364d5f986dad7cd:record.py > isolated.py
+          python3 - <<'PY'
+          import ast, asyncio, logging, re, threading
+          from pathlib import Path
+          from typing import Optional
+          from types import SimpleNamespace
+
+          class HTTPException(Exception):
+              def __init__(self, status_code, detail):
+                  self.status_code = status_code
+                  self.detail = detail
+
+          class EndMonitor(Exception):
+              pass
+
+          def stop_sleep(_):
+              raise EndMonitor()
+
+          class Process:
+              pid = 123
+              def __init__(self, exited): self.exited = exited
+              def poll(self): return 0 if self.exited else None
+
+          def fixture(path, draft, case):
+              process = Process(case == 'exited')
+              started = 1000 if case != 'expired' else -3000
+              session = Path('synthetic-session')
+              values = (process, started, 'fixture-record')
+              if draft: values = (*values, session)
+              terminated, selected, claims = [], [], []
+              def claim(pid, record, expected):
+                  assert (pid, record, expected) == (123, 'fixture-record', session)
+                  claims.append(expected)
+                  return session
+              ns = dict(
+                  Optional=Optional, subprocess=SimpleNamespace(Popen=Process),
+                  Path=Path, re=re, asyncio=asyncio, HTTPException=HTTPException,
+                  Form=lambda value: value, RECORD_ID_PATTERN=re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'),
+                  PROCESS_TIMEOUT_SECONDS=3600, processes={123:values}, processes_lock=threading.Lock(),
+                  time=SimpleNamespace(time=lambda:1001,sleep=stop_sleep),
+                  logger=logging.getLogger('fixture'),
+                  terminate_process=lambda p: terminated.append(p),
+                  find_audio_file=lambda value: selected.append(value) or None,
+                  claim_recording_session=claim)
+              source = ast.parse(Path(path).read_text())
+              names = {'validate_record_id','monitor_processes','claim_recording_process','stop_recording'}
+              nodes = [node for node in source.body if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef)) and node.name in names]
+              assert {node.name for node in nodes} == names
+              for node in nodes:
+                  node.decorator_list=[]
+              exec(compile(ast.Module(body=nodes,type_ignores=[]),path,'exec'),ns)
+              try: ns['monitor_processes']()
+              except EndMonitor: pass
+              expected_active = case == 'active'
+              assert (123 in ns['processes']) == expected_active
+              if case == 'expired':
+                  assert terminated == [process], terminated
+              else: assert terminated == []
+              try:
+                  response = asyncio.run(ns['stop_recording']('fixture-record',123,'en'))
+              except HTTPException as exc:
+                  assert not expected_active and exc.status_code == 404 and exc.detail == 'Recording process not found', (case,exc.status_code,exc.detail)
+                  assert selected == [] and claims == []
+                  print(path,case,'REPRODUCED: 404 before audio selection')
+              else:
+                  assert expected_active and response == {'error':'No audio file found for record ID: fixture-record'}, response
+                  assert selected == [session if draft else 'fixture-record']
+                  assert terminated == [process]
+                  assert claims == ([session] if draft else [])
+                  print(path,case,'CONTROL: reaches mock audio selection')
+          for path,draft in [('stock.py',False),('isolated.py',True)]:
+              for case in ('exited','expired','active'):
+                  fixture(path,draft,case)
+          print('4 exact recovery failures confirmed; 2 active controls reach audio selection')
+          PY
