@@ -122,11 +122,17 @@ class TestRoomJoinNotifications(unittest.IsolatedAsyncioTestCase):
         client.room_join_notifications_enabled = False
         client.room_recording = True
         client.room_ndi = False
-        client.create_subprocess_recorder = AsyncMock()
+        client.subprocess_managers = {}
+
+        async def start_recorder(stream_id, uuid):
+            client.subprocess_managers[stream_id] = object()
+
+        client.create_subprocess_recorder = AsyncMock(side_effect=start_recorder)
 
         await client.handle_new_room_stream("stream_rec", "uuid_rec", source="someonejoined")
 
         client.create_subprocess_recorder.assert_awaited_once_with("stream_rec", "uuid_rec")
+        self.assertNotIn("recorder_start_failed", client.room_streams["uuid_rec"])
 
     async def test_handle_new_room_stream_ignores_duplicate_stream(self):
         client = publish.WebRTCClient.__new__(publish.WebRTCClient)
