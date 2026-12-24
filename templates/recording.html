@@ -82,11 +82,16 @@
         </select>
         <br>
         <button id="stopButton" style="display: none;" onclick="stopAndTranscribe()">Stop and Transcribe</button>
+        <button id="restartButton" hidden onclick="window.location.href = '../'">Restart</button>
         <div id="loadingSpinner" class="spinner"></div>
         <div id="transcriptionResult"></div>
     </div>
 
     <script>
+        let stopState = 'recording';
+        let updateElapsedTime = null;
+        let checkWindowClosed = null;
+
         document.addEventListener("DOMContentLoaded", function() {
             const record = "{{ record }}";
             const room = "{{ room }}";
@@ -103,7 +108,8 @@
             const startTime = new Date();
 
             // Mettre à jour le temps écoulé toutes les secondes
-            const updateElapsedTime = setInterval(function() {
+            updateElapsedTime = setInterval(function() {
+                if (stopState !== 'recording') return;
                 const now = new Date();
                 const elapsedTime = Math.floor((now - startTime) / 1000);
                 const minutes = Math.floor(elapsedTime / 60);
@@ -112,25 +118,35 @@
             }, 1000);
 
             // Surveiller la fermeture de la fenêtre
-            const checkWindowClosed = setInterval(function() {
-                if (roomWindow.closed) {
-                    clearInterval(checkWindowClosed);
-                    clearInterval(updateElapsedTime);
-                    stopAndTranscribe();
-                }
-            }, 1000); // Vérifier toutes les secondes
+            if (roomWindow) {
+                checkWindowClosed = setInterval(function() {
+                    if (stopState === 'recording' && roomWindow.closed) {
+                        stopAndTranscribe();
+                    }
+                }, 1000); // Vérifier toutes les secondes
+            }
         });
 
         function stopAndTranscribe() {
+            if (stopState !== 'recording' && stopState !== 'retry') return;
+            stopState = 'pending';
+            clearInterval(updateElapsedTime);
+            clearInterval(checkWindowClosed);
+
             const record = "{{ record }}";
             const processPid = "{{ process_pid }}";
             const language = document.getElementById('language').value;
             const stopButton = document.getElementById('stopButton');
+            const restartButton = document.getElementById('restartButton');
             const loadingSpinner = document.getElementById('loadingSpinner');
+            const elapsedTimeElement = document.getElementById('elapsedTime');
+            const resultElement = document.getElementById('transcriptionResult');
 
-            // Désactiver le bouton et afficher le spinner
             stopButton.disabled = true;
+            restartButton.hidden = true;
             loadingSpinner.style.display = 'block';
+            elapsedTimeElement.innerText = 'Stop and transcription requested…';
+            resultElement.innerText = '';
 
             fetch('/stop', {
                 method: 'POST',
@@ -143,35 +159,42 @@
                     'language': language
                 })
             })
-            .then(response => response.json())
+            .then(async response => {
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(typeof data.detail === 'string' ? data.detail : (data.error || 'HTTP ' + response.status));
+                }
+                return data;
+            })
             .then(data => {
-                // Masquer le spinner
-                loadingSpinner.style.display = 'none';
-
-                if (data.transcription) {
-                    document.getElementById('transcriptionResult').innerText = data.transcription;
+                if (typeof data.transcription === 'string') {
+                    elapsedTimeElement.innerText = 'Transcription completed';
+                    resultElement.innerText = data.transcription;
                 } else if (data.error) {
-                    document.getElementById('transcriptionResult').innerText = `Error: ${data.error}`;
+                    elapsedTimeElement.innerText = 'Transcription failed';
+                    resultElement.innerText = `Error: ${data.error}`;
+                } else {
+                    throw new Error('Unexpected stop response');
                 }
 
-                // Changer le bouton "Stop" en bouton "Restart"
+                stopState = 'complete';
                 stopButton.innerText = 'Restart';
-                stopButton.disabled = false;
                 stopButton.onclick = function() {
                     window.location.href = '../';
                 };
             })
             .catch(error => {
-                // Masquer le spinner
+                // The request might not have reached the server, or its response
+                // might have been lost after stopping. Do not claim either outcome.
+                stopState = 'retry';
+                elapsedTimeElement.innerText = 'Stop not confirmed — recording status unknown';
+                resultElement.innerText = `Error: ${error.message || error}`;
+                stopButton.innerText = 'Retry Stop and Transcribe';
+                restartButton.hidden = false;
+            })
+            .finally(() => {
                 loadingSpinner.style.display = 'none';
-                document.getElementById('transcriptionResult').innerText = `Error: ${error}`;
-
-                // Changer le bouton "Stop" en bouton "Restart"
-                stopButton.innerText = 'Restart';
                 stopButton.disabled = false;
-                stopButton.onclick = function() {
-                    window.location.href = '../';
-                };
             });
         }
     </script>
