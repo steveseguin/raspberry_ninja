@@ -72,20 +72,28 @@ def discover_recording_pairs(directory='.', tolerance_seconds=5):
 
     pairs = []
     used_audio = set()
-    for video_path, video_identity, video_timestamp in sorted(videos):
-        candidates = [
-            (abs(audio_timestamp - video_timestamp), audio_path)
-            for audio_path, audio_identity, audio_timestamp in audio_files
-            if audio_path not in used_audio
-            and audio_identity == video_identity
-            and abs(audio_timestamp - video_timestamp) <= tolerance_seconds
-        ]
-        if not candidates:
-            continue
-        _, audio_path = min(candidates, key=lambda candidate: (candidate[0], str(candidate[1])))
-        used_audio.add(audio_path)
-        pairs.append((video_path, audio_path))
-    return pairs
+    used_video = set()
+    # Reserve exact timestamp matches first. An older incomplete recording
+    # must not claim the only audio file for a later exact match.
+    tolerances = (0, tolerance_seconds) if tolerance_seconds > 0 else (tolerance_seconds,)
+    for tolerance in tolerances:
+        for video_path, video_identity, video_timestamp in sorted(videos):
+            if video_path in used_video:
+                continue
+            candidates = [
+                (abs(audio_timestamp - video_timestamp), audio_path)
+                for audio_path, audio_identity, audio_timestamp in audio_files
+                if audio_path not in used_audio
+                and audio_identity == video_identity
+                and abs(audio_timestamp - video_timestamp) <= tolerance
+            ]
+            if not candidates:
+                continue
+            _, audio_path = min(candidates, key=lambda candidate: (candidate[0], str(candidate[1])))
+            used_audio.add(audio_path)
+            used_video.add(video_path)
+            pairs.append((video_path, audio_path))
+    return sorted(pairs)
 
 
 async def get_file_info(filepath):
