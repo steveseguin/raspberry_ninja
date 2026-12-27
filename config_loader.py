@@ -167,6 +167,15 @@ def apply_config_overrides(
     cli_video_codec = bool(explicit_cli_args & VIDEO_CODEC_OVERRIDE_ATTRS)
     cli_audio_source = bool(explicit_cli_args & AUDIO_SOURCE_OVERRIDE_ATTRS)
     actions = {action.dest: action for action in parser._actions}
+    # The saved input's standalone options should not turn an explicit local
+    # source replacement into an invalid SRT invocation. Keep them if another
+    # SRT endpoint was selected; keep explicit CLI values for validation.
+    discarded_srt_input = (
+        config.get("srt_input") is not None
+        and bool(explicit_cli_args.intersection(VIDEO_SOURCE_OVERRIDE_ATTRS) - {"novideo"})
+        and not any(getattr(args, key, None) is not None for key in ("srt_input", "srt", "srtla"))
+        and not any(config.get(key) is not None for key in ("srt", "srtla"))
+    )
 
     for key, value in config.items():
         if key in IGNORED_CONFIG_KEYS:
@@ -205,6 +214,9 @@ def apply_config_overrides(
             # Audio-only SRT still needs the configured network source.
             if target_key != "srt_input" or explicit_cli_args.intersection(VIDEO_SOURCE_OVERRIDE_ATTRS) - {"novideo"}:
                 continue
+        if discarded_srt_input and target_key in ("srt_latency", "srt_streamid", "srt_passphrase"):
+            # The parsed CLI namespace already contains any explicit values.
+            continue
         if _arg_is_default(args, parser, target_key, explicit_cli_args):
             action = actions.get(target_key)
             if action is not None:
